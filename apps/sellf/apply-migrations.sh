@@ -53,7 +53,9 @@ if [ -z "$D" ] || [ ! -d "$D" ]; then
 fi
 
 ENV_FILE="$D/admin-panel/.env.local"
-MIG_DIR="$D/admin-panel/supabase/migrations"
+# SELLF_MIGRATIONS_DIR + CHECK_ONLY=1 checks a release's migrations before update.sh
+# installs them; nothing is written in that mode.
+MIG_DIR="${SELLF_MIGRATIONS_DIR:-$D/admin-panel/supabase/migrations}"
 
 if [ ! -f "$ENV_FILE" ]; then
   echo -e "${RED}❌ Missing $ENV_FILE${NC}" >&2
@@ -120,6 +122,13 @@ esac
 if ! problem="$(python3 - "$MIG_DIR" "$STATUS_BODY" <<'PY'
 import json, os, sys
 directory, status = sys.argv[1:3]
+try:
+    entries = json.loads(status)
+except ValueError:
+    entries = None
+if not isinstance(entries, list) or not all(isinstance(e, dict) and isinstance(e.get('version'), str) for e in entries):
+    print('Migration status response is invalid. Database untouched.')
+    sys.exit(1)
 release = {}
 for name in sorted(f[:-4] for f in os.listdir(directory) if f.endswith('.sql')):
     ts, _, rest = name.partition('_')
@@ -127,8 +136,8 @@ for name in sorted(f[:-4] for f in os.listdir(directory) if f.endswith('.sql')):
         print('Migration timestamp %s is used by more than one file in this release. Database untouched.' % ts)
         sys.exit(1)
     release[ts] = rest
-for entry in json.loads(status):
-    ts, _, recorded = str(entry.get('version', '')).partition('_')
+for entry in entries:
+    ts, _, recorded = entry['version'].partition('_')
     if recorded and ts in release and release[ts] != recorded:
         print('Migration %s is recorded in the database as %s, but this release names it %s. '
               'Database untouched; restore the database from the backup taken before the failed upgrade.'
@@ -138,6 +147,10 @@ PY
 )"; then
   echo -e "${RED}❌ ${problem:-Could not check the migration set. Database untouched.}${NC}" >&2
   exit 1
+fi
+if [ "${CHECK_ONLY:-}" = 1 ]; then
+  echo -e "${GREEN}✅ Release migrations checked${NC} — database untouched"
+  exit 0
 fi
 
 # ---------------------------------------------------------------------------

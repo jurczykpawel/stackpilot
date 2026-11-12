@@ -14,13 +14,15 @@ const { execFile, execFileSync } = require('node:child_process');
 
 const read = (file) => fs.readFileSync(path.join(process.env.REPO_ROOT, file), 'utf8');
 
-async function applyMigrations(files, registry) {
+async function applyMigrations(files, registry, env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sellf-migrations-'));
   const applied = [];
   const server = http.createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
-    if (request.url.endsWith('/get_migration_status')) return response.end(JSON.stringify(registry.map(version => ({ version }))));
+    if (request.url.endsWith('/get_migration_status')) {
+      return response.end(typeof registry === 'string' ? registry : JSON.stringify(registry.map(version => ({ version }))));
+    }
     applied.push(JSON.parse(body).migration_version);
     response.end('{"success":true}');
   });
@@ -33,7 +35,7 @@ async function applyMigrations(files, registry) {
     const script = read('apps/sellf/apply-migrations.sh');
     const body = script.replace('D="$(find_dir "$INSTANCE")"', `D=${JSON.stringify(dir)}`);
     assert.notEqual(body, script, 'instance lookup missing');
-    const result = await new Promise(resolve => execFile('bash', ['-c', body],
+    const result = await new Promise(resolve => execFile('bash', ['-c', body], { env: { ...process.env, ...env } },
       (error, stdout, stderr) => resolve({ code: error ? error.code : 0, output: stdout + stderr })));
     return { ...result, applied };
   } finally {
@@ -63,6 +65,60 @@ test('stops before any database write when the registry names a timestamp differ
   assert.equal(result.code, 1);
   assert.deepEqual(result.applied, []);
   assert.match(result.output, /Migration 20261110235901 is recorded in the database as release_2026_11_0_pricing, but this release names it release_2026_11_0_storefront_templates\. Database untouched; restore the database from the backup taken before the failed upgrade\./);
+});
+
+test('refuses a status response that is not a list of versions before any database write', async () => {
+  for (const status of ['{}', 'null', '[{"version":1}]', '["x"]']) {
+    const result = await applyMigrations([core, templates], status);
+    assert.equal(result.code, 1, status);
+    assert.deepEqual(result.applied, [], status);
+    assert.match(result.output, /Migration status response is invalid\. Database untouched\./, status);
+  }
+});
+
+test('check-only mode validates a release directory without writing', async () => {
+  const release = fs.mkdtempSync(path.join(os.tmpdir(), 'sellf-release-migrations-'));
+  try {
+    fs.writeFileSync(path.join(release, `${templates}.sql`), 'SELECT 1;');
+    const clean = await applyMigrations([], [], { CHECK_ONLY: '1', SELLF_MIGRATIONS_DIR: release });
+    assert.equal(clean.code, 0, clean.output);
+    assert.deepEqual(clean.applied, []);
+    const conflict = await applyMigrations([], ['20261110235901_release_2026_11_0_pricing'], { CHECK_ONLY: '1', SELLF_MIGRATIONS_DIR: release });
+    assert.equal(conflict.code, 1);
+    assert.deepEqual(conflict.applied, []);
+    assert.match(conflict.output, /recorded in the database as release_2026_11_0_pricing/);
+  } finally { fs.rmSync(release, { recursive: true, force: true }); }
+});
+
+test('legacy update checks the release migrations before stopping the application', () => {
+  const script = read('apps/sellf/update.sh');
+  const block = script.slice(script.indexOf('# ----- SELLF MIGRATION CHECK START -----'), script.indexOf('# ----- SELLF MIGRATION CHECK END -----'));
+  assert.ok(block.length > 0, 'migration check block missing');
+  assert.ok(script.indexOf('# ----- SELLF MIGRATION CHECK END -----') < script.indexOf('pm2 stop $PM2_NAME'), 'check must run before the stop');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sellf-migration-check-'));
+  try {
+    const run = (code) => {
+      fs.writeFileSync(path.join(dir, 'check.sh'), `printf '%s %s\\n' "$CHECK_ONLY" "$SELLF_MIGRATIONS_DIR" > "${dir}/called"; exit ${code}\n`);
+      try {
+        execFileSync('bash', ['-euc', block + '\necho continued'], { encoding: 'utf8', stdio: 'pipe', env: {
+          ...process.env, RESTART_ONLY: 'false', TEMP_DIR: dir, SELLF_MIGRATION_CHECK: path.join(dir, 'check.sh'), INSTANCE: 'x',
+        } });
+        return 0;
+      } catch (error) { return error.status; }
+    };
+    assert.equal(run(1), 1);
+    assert.equal(fs.readFileSync(path.join(dir, 'called'), 'utf8'), `1 ${dir}/supabase/migrations\n`);
+    assert.equal(run(0), 0);
+    assert.equal(run(3), 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('deploy stops when the update migration step fails', () => {
+  const deploy = read('local/deploy.sh');
+  const call = deploy.split('\n').find(line => line.includes('"$REPO_ROOT/local/setup-supabase-migrations.sh"') && line.includes('_MIG_INSTANCE'));
+  assert.ok(call, 'update migration call missing');
+  assert.doesNotMatch(call, /\|\|\s*true/);
+  assert.match(deploy, /SELLF_MIGRATION_CHECK=/);
 });
 
 test('legacy update replaces the migration directory instead of merging it', () => {
