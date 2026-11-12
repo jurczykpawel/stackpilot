@@ -115,7 +115,33 @@ case "$STATUS_CODE" in
 esac
 
 # ---------------------------------------------------------------------------
-# 4. Apply each pending migration via apply_migration RPC (checksum-verified)
+# 4. Refuse an ambiguous migration set before any database write
+# ---------------------------------------------------------------------------
+if ! problem="$(python3 - "$MIG_DIR" "$STATUS_BODY" <<'PY'
+import json, os, sys
+directory, status = sys.argv[1:3]
+release = {}
+for name in sorted(f[:-4] for f in os.listdir(directory) if f.endswith('.sql')):
+    ts, _, rest = name.partition('_')
+    if ts in release:
+        print('Migration timestamp %s is used by more than one file in this release. Database untouched.' % ts)
+        sys.exit(1)
+    release[ts] = rest
+for entry in json.loads(status):
+    ts, _, recorded = str(entry.get('version', '')).partition('_')
+    if recorded and ts in release and release[ts] != recorded:
+        print('Migration %s is recorded in the database as %s, but this release names it %s. '
+              'Database untouched; restore the database from the backup taken before the failed upgrade.'
+              % (ts, recorded, release[ts]))
+        sys.exit(1)
+PY
+)"; then
+  echo -e "${RED}❌ ${problem:-Could not check the migration set. Database untouched.}${NC}" >&2
+  exit 1
+fi
+
+# ---------------------------------------------------------------------------
+# 5. Apply each pending migration via apply_migration RPC (checksum-verified)
 # ---------------------------------------------------------------------------
 applied_new=0
 already=0

@@ -397,10 +397,16 @@ if [ "$RESTART_ONLY" = false ]; then
     cp -r "$TEMP_DIR/public" "$INSTALL_DIR/admin-panel/" 2>/dev/null || true
     cp "$TEMP_DIR/version.txt" "$INSTALL_DIR/admin-panel/" 2>/dev/null || true
 
-    # Ship migration files so the DB step can apply NEW migrations. Without this
-    # the server keeps the install-time set and new migrations are silently
-    # skipped. The migration runner reads admin-panel/supabase/migrations.
-    cp -r "$TEMP_DIR/supabase" "$INSTALL_DIR/admin-panel/" 2>/dev/null || true
+    # Replace the migration directory as a whole: the runner reads
+    # admin-panel/supabase/migrations, and files left by an earlier release
+    # must not be applied with the new ones.
+    if [ -d "$TEMP_DIR/supabase" ]; then
+        rm -rf "$INSTALL_DIR/admin-panel/supabase.next"
+        cp -r "$TEMP_DIR/supabase" "$INSTALL_DIR/admin-panel/supabase.next"
+        rm -rf "$INSTALL_DIR/admin-panel/supabase"
+        mv "$INSTALL_DIR/admin-panel/supabase.next" "$INSTALL_DIR/admin-panel/supabase"
+    fi
+
 
     # Restore .env.local
     cp "$INSTALL_DIR/.env.local.backup" "$ENV_FILE"
