@@ -39,7 +39,7 @@ async function withFakeRpc(registry, reply, callback) {
     for await (const chunk of request) body += chunk;
     if (request.url.endsWith('/get_migration_status')) {
       const after = calls.length ? reply.registryAfter : undefined;
-      if (after && after.status) { response.writeHead(after.status); return response.end('unavailable'); }
+      if (after && after.status) { response.writeHead(after.status); return response.end(after.body ?? 'unavailable'); }
       return response.end(JSON.stringify((after || registry).map(version => ({ version }))));
     }
     calls.push(JSON.parse(body));
@@ -121,6 +121,65 @@ for (const [name, registryAfter, text] of [
     assert.doesNotMatch(result.output, /none of the 3 migrations were applied/);
   });
 }
+
+// A registry read after the request was sent must be a list of valid entries;
+// anything else leaves the outcome unknown instead of proving a rollback.
+const gatewayError = JSON.stringify({ code: 'GW_AFTER_COMMIT', details: null, hint: null, message: 'upstream closed' });
+const badRegistries = [
+  ['empty object', { status: 200, body: '{}' }],
+  ['object', { status: 200, body: '{"versions":[]}' }],
+  ['HTML page', { status: 200, body: '<html><body>Bad gateway</body></html>' }],
+  ['empty body', { status: 200, body: '' }],
+  ['success:false', { status: 200, body: '{"success":false,"message":"nope"}' }],
+  ['gateway error with a database-like body', { status: 502, body: gatewayError }],
+  ['entry without a version', { status: 200, body: '[{}]' }],
+  ['numeric version', { status: 200, body: '[{"version":20261114110001}]' }],
+  ['version that is not a timestamp', { status: 200, body: '[{"version":"latest"}]' }],
+  ['nested list', { status: 200, body: '[[]]' }],
+];
+for (const [name, registryAfter] of badRegistries) {
+  test(`a lost response with a malformed registry read (${name}) is unknown, not rolled back`, async () => {
+    const result = await withFakeRpc([], { drop: true, registryAfter }, url => runRunner(files, url, 'fixture'));
+    assert.equal(result.code, 4, result.output);
+    assert.match(result.output, /result is unknown/);
+    assert.match(result.output, /could not be read/);
+    assert.doesNotMatch(result.output, /none of the 3 migrations were applied/);
+  });
+}
+
+const sentReplies = [
+  ['gateway error with a database-like body', { status: 502, body: gatewayError }],
+  ['success:false', { status: 200, body: '{"success":false,"message":"reported failure"}' }],
+  ['database error', { status: 400, body: JSON.stringify({ code: '42P01', details: null, hint: null, message: 'boom' }) }],
+];
+for (const [name, reply] of sentReplies) {
+  test(`after a sent request answered with ${name}, a malformed registry read is unknown`, async () => {
+    const result = await withFakeRpc([], { ...reply, registryAfter: { status: 200, body: '{}' } }, url => runRunner(files, url, 'fixture'));
+    assert.equal(result.code, 4, result.output);
+    assert.match(result.output, /result is unknown/);
+    assert.doesNotMatch(result.output, /none of the 3 migrations were applied/);
+  });
+  test(`after a sent request answered with ${name}, a registry with every migration counts as applied`, async () => {
+    const result = await withFakeRpc([], { ...reply, registryAfter: all }, url => runRunner(files, url, 'fixture'));
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.output, /registry shows all 3 migrations applied/);
+  });
+}
+
+test('a request that could not be sent is a rollback without asking the registry', async () => {
+  let statusReads = 0;
+  // The server stops listening after the preflight status read, so the apply call is refused.
+  const server = http.createServer((request, response) => {
+    statusReads++;
+    response.end('[]', () => server.close());
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const result = await runRunner(files, `http://127.0.0.1:${server.address().port}`, 'fixture');
+  assert.equal(result.code, 1, result.output);
+  assert.match(result.output, /could not be sent/);
+  assert.match(result.output, /none of the 3 migrations were applied/);
+  assert.equal(statusReads, 1, 'only the preflight status read');
+});
 
 test('makes no call when nothing is pending', async () => {
   const result = await withFakeRpc([first, second, third], { body: 'unused' }, url => runRunner(files, url, 'fixture'));

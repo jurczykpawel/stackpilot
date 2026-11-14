@@ -17,7 +17,8 @@
 #   0  - migrations applied (or already up to date)
 #   1  - hard error (bad config, a migration failed, auth error)
 #   3  - apply_migration RPC not present yet (fresh DB) -> caller should bootstrap
-#   4  - migration result unknown (lost answer, registry unreadable or partial)
+#   4  - migration result unknown: the request was sent and the registry read
+#        afterwards is unreadable, malformed or shows only some versions
 #
 # Env:
 #   INSTANCE - instance name -> /opt/stacks/sellf-<INSTANCE> (fallback: first sellf-*)
@@ -201,18 +202,25 @@ def fail(reason):
     sys.stderr.write('\033[0;31m❌ %s\033[0m\n   The migrations ran in one transaction: none of the %d migrations were applied.\n' % (reason, len(pending)))
     sys.exit(1)
 def registry_state():
-    """all, none, (present, total) or None when the registry cannot be read."""
+    """all, none, (present, total) or None when the registry cannot be read.
+    Only a list of entries with a timestamped version counts as a reading."""
     status_req = urllib.request.Request(
         url.rstrip('/') + "/rest/v1/rpc/get_migration_status", data=b'{}', method="POST",
         headers={"apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json"})
     try:
-        have = {entry['version'].partition('_')[0] for entry in json.loads(urllib.request.urlopen(status_req, timeout=60).read())}
+        entries = json.loads(urllib.request.urlopen(status_req, timeout=60).read())
     except Exception:  # noqa: BLE001
         return None
+    if not isinstance(entries, list) or not all(
+            isinstance(e, dict) and isinstance(e.get('version'), str)
+            and re.fullmatch(r'[0-9]{14}(_.+)?', e['version']) for e in entries):
+        return None
+    have = {entry['version'][:14] for entry in entries}
     present = sum(1 for name in pending if name.partition('_')[0] in have)
     return 'all' if present == len(pending) else 'none' if present == 0 else (present, len(pending))
 def settle(reason):
-    """A lost, garbled or gateway answer may follow a COMMIT: ask the registry."""
+    """Any answer to a request that was sent, error or not, may follow a COMMIT:
+    only the registry tells whether the migrations are in the database."""
     state = registry_state()
     if state == 'none':
         time.sleep(float(os.environ.get('SELLF_MIGRATION_RECHECK_SECONDS', '15')))  # a cut-off request may still commit
@@ -237,10 +245,7 @@ except urllib.error.HTTPError as e:
     except ValueError:
         error = None
     message = error.get('message') if isinstance(error, dict) and isinstance(error.get('message'), str) else text[:300]
-    # PostgREST reports a database error as {code, details, hint, message}: rolled back.
-    if isinstance(error, dict) and all(k in error for k in ('code', 'details', 'hint')):
-        fail('Migration failed (HTTP %s): %s' % (e.code, message))
-    settle('Migration request answered HTTP %s without a database error (%s)' % (e.code, message))
+    settle('Migration failed (HTTP %s): %s' % (e.code, message))
     raw = None
 except urllib.error.URLError as e:
     if isinstance(e.reason, (ConnectionRefusedError, socket.gaierror)):
@@ -258,7 +263,7 @@ if raw is not None:
     if not isinstance(result, dict) or not isinstance(result.get('success'), bool):
         settle('Invalid migration RPC response: %s' % raw[:300])
     elif not result['success']:
-        fail('Migration failed: %s' % result.get('message', raw[:300]))
+        settle('Migration failed: %s' % result.get('message', raw[:300]))
     elif result.get('skipped') is True:
         settle('The migration registry changed during the update')
 for name in pending:
