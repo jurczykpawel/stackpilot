@@ -5,7 +5,8 @@
 #
 # Applies pending Sellf migrations to the instance's OWN Supabase project using
 # the instance's SUPABASE_SERVICE_ROLE_KEY together with Sellf's apply_migration
-# RPC (created by migration 20260303_migration_rpc.sql). The service-role key is
+# RPC (created by migration 20260303_migration_rpc.sql). All pending files go in
+# one RPC call, i.e. one transaction: a failing file leaves the database as it was. The service-role key is
 # read from the instance's .env.local and NEVER leaves the server — no global
 # Personal Access Token, no global PROJECT_REF, always the correct project.
 #
@@ -154,50 +155,76 @@ if [ "${CHECK_ONLY:-}" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 5. Apply each pending migration via apply_migration RPC (checksum-verified)
+# 5. Apply all pending migrations in ONE apply_migration call (one transaction)
 # ---------------------------------------------------------------------------
-applied_new=0
-already=0
-for f in "$MIG_DIR"/*.sql; do
-  [ -e "$f" ] || continue
-  version="$(basename "$f" .sql)"
-  # get_migration_status returns "<14digits>_<name>" entries
-  if printf '%s' "$STATUS_BODY" | grep -q "\"${version}\""; then
-    already=$((already + 1))
-    continue
-  fi
-
-  if out="$(python3 - "$f" "$version" "$SUPABASE_URL" "$SERVICE_KEY" 2>&1 <<'PY'
-import json, hashlib, sys, urllib.request, urllib.error
-path, version, url, key = sys.argv[1:5]
-sql = open(path, encoding='utf-8').read()
+# An error in any file rolls back every file and every registry row. Each file
+# runs in its own block so the error names it; the RPC records the last version
+# and the batch records the others. Same format as Sellf's scripts/upgrade.sh.
+if python3 - "$MIG_DIR" "$STATUS_BODY" "$SUPABASE_URL" "$SERVICE_KEY" <<'PY'
+import hashlib, json, os, re, secrets, sys, urllib.request, urllib.error
+directory, status, url, key = sys.argv[1:5]
+applied = {entry['version'].partition('_')[0] for entry in json.loads(status)}
+release = sorted(f[:-4] for f in os.listdir(directory) if f.endswith('.sql'))
+pending = [name for name in release if name.partition('_')[0] not in applied]
+already = len(release) - len(pending)
+if not pending:
+    print('\033[0;32m✅ Database ready\033[0m — 0 applied in one transaction, %d already present' % already)
+    sys.exit(0)
+quote = 'sellf_' + secrets.token_hex(8)
+parts = []
+for name in pending:
+    if not re.fullmatch(r'[0-9]{14}_[a-z0-9_]+', name):
+        sys.stderr.write('Migration file name %s is not in the YYYYMMDDHHMMSS_name format; none of the %d migrations were applied.\n' % (name, len(pending)))
+        sys.exit(1)
+    sql = open(os.path.join(directory, name + '.sql'), encoding='utf-8').read()
+    if '$' + quote in sql:
+        sys.stderr.write('Migration %s contains the batch quote; retry.\n' % name)
+        sys.exit(1)
+    parts.append('DO $%s_block$\nBEGIN\nEXECUTE $%s_sql$\n%s\n$%s_sql$;\nEXCEPTION WHEN OTHERS THEN\n'
+                 "  RAISE EXCEPTION 'Migration %% failed: %%', '%s', SQLERRM USING ERRCODE = SQLSTATE;\n"
+                 'END\n$%s_block$;\n' % (quote, quote, sql, quote, name, quote))
+    if name != pending[-1]:
+        ts, _, label = name.partition('_')
+        parts.append("INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('%s', '%s');\n" % (ts, label))
+batch = ''.join(parts)
 body = json.dumps({
-    "migration_version": version,
-    "migration_sql": sql,
-    "content_checksum": hashlib.sha256(sql.encode('utf-8')).hexdigest(),
+    "migration_version": pending[-1],
+    "migration_sql": batch,
+    "content_checksum": hashlib.sha256(batch.encode('utf-8')).hexdigest(),
 }).encode('utf-8')
 req = urllib.request.Request(
     url.rstrip('/') + "/rest/v1/rpc/apply_migration", data=body, method="POST",
-    headers={"apikey": key, "Authorization": "Bearer " + key,
-             "Content-Type": "application/json"})
+    headers={"apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json"})
+def fail(reason):
+    sys.stderr.write('\033[0;31m❌ %s\033[0m\n   The migrations ran in one transaction: none of the %d migrations were applied.\n' % (reason, len(pending)))
+    sys.exit(1)
 try:
-    sys.stdout.write(urllib.request.urlopen(req, timeout=180).read().decode())
+    raw = urllib.request.urlopen(req, timeout=600).read().decode()
 except urllib.error.HTTPError as e:
-    sys.stderr.write("HTTP %s: %s" % (e.code, e.read().decode()))
-    sys.exit(1)
+    text = e.read().decode(errors='replace')
+    try:
+        message = json.loads(text).get('message') or text
+    except (ValueError, AttributeError):
+        message = text
+    fail('Migration failed (HTTP %s): %s' % (e.code, message))
 except Exception as e:  # noqa: BLE001
-    sys.stderr.write(str(e))
-    sys.exit(1)
+    fail('Migration request failed: %s' % e)
+try:
+    result = json.loads(raw)
+except ValueError:
+    fail('Invalid migration RPC response: %s' % raw[:300])
+if not isinstance(result, dict) or not isinstance(result.get('success'), bool):
+    fail('Invalid migration RPC response: %s' % raw[:300])
+if not result['success']:
+    fail('Migration failed: %s' % result.get('message', raw[:300]))
+if result.get('skipped') is True:
+    fail('The migration registry changed during the update')
+for name in pending:
+    print('  \033[0;32m✅\033[0m ' + name)
+print('\033[0;32m✅ Database ready\033[0m — %d applied in one transaction, %d already present' % (len(pending), already))
 PY
-  )"; then
-    echo -e "  ${GREEN}✅${NC} $version"
-    applied_new=$((applied_new + 1))
-  else
-    echo -e "  ${RED}❌ $version${NC}" >&2
-    printf '%s\n' "$out" | sed 's/^/     /' >&2
-    echo -e "${RED}❌ Migration failed — aborting${NC}" >&2
-    exit 1
-  fi
-done
-
-echo -e "${GREEN}✅ Database ready${NC} — ${applied_new} applied, ${already} already present"
+then
+  exit 0
+fi
+echo -e "${RED}❌ Migration failed — aborting${NC}" >&2
+exit 1
