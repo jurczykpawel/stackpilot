@@ -17,7 +17,7 @@ const { execFile, execFileSync } = require('node:child_process');
 
 const script = fs.readFileSync(path.join(process.env.REPO_ROOT, 'apps/sellf/apply-migrations.sh'), 'utf8');
 
-async function runRunner(files, supabaseUrl, serviceKey) {
+async function runRunner(files, supabaseUrl, serviceKey, env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sellf-migrations-tx-'));
   try {
     fs.mkdirSync(path.join(dir, 'admin-panel/supabase/migrations'), { recursive: true });
@@ -25,7 +25,7 @@ async function runRunner(files, supabaseUrl, serviceKey) {
     for (const [name, sql] of Object.entries(files)) fs.writeFileSync(path.join(dir, `admin-panel/supabase/migrations/${name}.sql`), sql);
     const body = script.replace('D="$(find_dir "$INSTANCE")"', `D=${JSON.stringify(dir)}`);
     assert.notEqual(body, script, 'instance lookup missing');
-    return await new Promise(resolve => execFile('bash', ['-c', body], (error, stdout, stderr) =>
+    return await new Promise(resolve => execFile('bash', ['-c', body], { env: { ...process.env, SELLF_MIGRATION_RECHECK_SECONDS: '0', ...env } }, (error, stdout, stderr) =>
       resolve({ code: error ? error.code : 0, output: stdout + stderr })));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -37,8 +37,13 @@ async function withFakeRpc(registry, reply, callback) {
   const server = http.createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
-    if (request.url.endsWith('/get_migration_status')) return response.end(JSON.stringify(registry.map(version => ({ version }))));
+    if (request.url.endsWith('/get_migration_status')) {
+      const after = calls.length ? reply.registryAfter : undefined;
+      if (after && after.status) { response.writeHead(after.status); return response.end('unavailable'); }
+      return response.end(JSON.stringify((after || registry).map(version => ({ version }))));
+    }
     calls.push(JSON.parse(body));
+    if (reply.drop) return request.socket.destroy();
     response.writeHead(reply.status || 200);
     response.end(reply.body);
   });
@@ -77,18 +82,45 @@ test('treats a timestamp-only registry entry as applied', async () => {
 });
 
 test('reports the failing migration and that nothing was applied', async () => {
-  const body = JSON.stringify({ code: '42P01', message: `Migration ${second} failed: relation "x" does not exist` });
+  const body = JSON.stringify({ code: '42P01', details: null, hint: null, message: `Migration ${second} failed: relation "x" does not exist` });
   const result = await withFakeRpc([], { status: 400, body }, url => runRunner(files, url, 'fixture'));
   assert.equal(result.code, 1);
   assert.match(result.output, /Migration 20261114110002_beta failed: relation "x" does not exist/);
   assert.match(result.output, /none of the 3 migrations were applied/);
 });
 
-test('treats a batch the database reports as already applied as a failure', async () => {
+test('treats a batch the database reports as already applied as a failure when the registry lacks it', async () => {
   const result = await withFakeRpc([], { body: '{"success":true,"skipped":true}' }, url => runRunner(files, url, 'fixture'));
   assert.equal(result.code, 1);
   assert.match(result.output, /registry changed during the update/);
 });
+
+const all = Object.keys(files);
+test('a lost response after COMMIT counts as applied when the registry has every migration', async () => {
+  const result = await withFakeRpc([], { drop: true, registryAfter: all }, url => runRunner(files, url, 'fixture'));
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, /the registry shows all 3 migrations applied/);
+  assert.doesNotMatch(result.output, /none of the 3/);
+});
+
+test('a lost response counts as rolled back only when the registry has none of them', async () => {
+  const result = await withFakeRpc([], { drop: true }, url => runRunner(files, url, 'fixture'));
+  assert.equal(result.code, 1);
+  assert.match(result.output, /registry shows none of them[\s\S]*none of the 3 migrations were applied/);
+});
+
+for (const [name, registryAfter, text] of [
+  ['unreadable', { status: 503 }, /could not be read/],
+  ['partial', [first], /shows 1 of 3/],
+]) {
+  test(`an unknown outcome (${name} registry) is reported as unknown, not as rolled back`, async () => {
+    const result = await withFakeRpc([], { drop: true, registryAfter }, url => runRunner(files, url, 'fixture'));
+    assert.equal(result.code, 4, result.output);
+    assert.match(result.output, text);
+    assert.match(result.output, /result is unknown/);
+    assert.doesNotMatch(result.output, /none of the 3 migrations were applied/);
+  });
+}
 
 test('makes no call when nothing is pending', async () => {
   const result = await withFakeRpc([first, second, third], { body: 'unused' }, url => runRunner(files, url, 'fixture'));
@@ -117,6 +149,32 @@ test('real database: a failing second migration leaves registry and schema uncha
     assert.equal(psql(`SELECT to_regclass('${table}') IS NULL AND to_regclass('public.sp_${base}_third') IS NULL;`), 't');
   } finally {
     psql(`DROP TABLE IF EXISTS ${table}, public.sp_${base}_third; DELETE FROM supabase_migrations.schema_migrations WHERE version IN ('${names.map(n => n.slice(0, 14)).join("','")}');`);
+  }
+});
+test('real database: a connection dropped after COMMIT is reported as applied', { skip: !real && 'no disposable Supabase stack configured' }, async () => {
+  const psql = sql => execFileSync('docker', ['exec', '-i', process.env.SELLF_TEST_DB_CONTAINER, 'psql', '-X', '-U', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1'],
+    { input: sql, encoding: 'utf8' }).trim();
+  const base = 20990000000000 + crypto.randomInt(1, 9_000_000) * 100;
+  const names = [`${base + 1}_sp_drop_first`, `${base + 2}_sp_drop_second`];
+  const proxy = http.createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    const upstream = await fetch(process.env.SELLF_TEST_SUPABASE_URL + request.url, { method: 'POST', body,
+      headers: { apikey: process.env.SELLF_TEST_SERVICE_KEY, Authorization: 'Bearer ' + process.env.SELLF_TEST_SERVICE_KEY, 'Content-Type': 'application/json' } });
+    const text = await upstream.text();
+    if (request.url.endsWith('/apply_migration')) return request.socket.destroy();
+    response.writeHead(upstream.status); response.end(text);
+  });
+  await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve));
+  try {
+    const result = await runRunner({ [names[0]]: `CREATE TABLE public.sp_${base}_a (id integer);`, [names[1]]: `CREATE TABLE public.sp_${base}_b (id integer);` },
+      `http://127.0.0.1:${proxy.address().port}`, process.env.SELLF_TEST_SERVICE_KEY);
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.output, /registry shows all 2 migrations applied/);
+    assert.equal(psql(`SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version IN ('${names.map(n => n.slice(0, 14)).join("','")}');`), '2');
+  } finally {
+    proxy.close();
+    psql(`DROP TABLE IF EXISTS public.sp_${base}_a, public.sp_${base}_b; DELETE FROM supabase_migrations.schema_migrations WHERE version IN ('${names.map(n => n.slice(0, 14)).join("','")}');`);
   }
 });
 NODE

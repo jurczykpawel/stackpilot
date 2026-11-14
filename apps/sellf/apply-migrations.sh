@@ -17,6 +17,7 @@
 #   0  - migrations applied (or already up to date)
 #   1  - hard error (bad config, a migration failed, auth error)
 #   3  - apply_migration RPC not present yet (fresh DB) -> caller should bootstrap
+#   4  - migration result unknown (lost answer, registry unreadable or partial)
 #
 # Env:
 #   INSTANCE - instance name -> /opt/stacks/sellf-<INSTANCE> (fallback: first sellf-*)
@@ -160,8 +161,9 @@ fi
 # An error in any file rolls back every file and every registry row. Each file
 # runs in its own block so the error names it; the RPC records the last version
 # and the batch records the others. Same format as Sellf's scripts/upgrade.sh.
-if python3 - "$MIG_DIR" "$STATUS_BODY" "$SUPABASE_URL" "$SERVICE_KEY" <<'PY'
-import hashlib, json, os, re, secrets, sys, urllib.request, urllib.error
+set +e
+python3 - "$MIG_DIR" "$STATUS_BODY" "$SUPABASE_URL" "$SERVICE_KEY" <<'PY'
+import hashlib, json, os, re, secrets, socket, sys, time, urllib.request, urllib.error
 directory, status, url, key = sys.argv[1:5]
 applied = {entry['version'].partition('_')[0] for entry in json.loads(status)}
 release = sorted(f[:-4] for f in os.listdir(directory) if f.endswith('.sql'))
@@ -198,33 +200,77 @@ req = urllib.request.Request(
 def fail(reason):
     sys.stderr.write('\033[0;31m❌ %s\033[0m\n   The migrations ran in one transaction: none of the %d migrations were applied.\n' % (reason, len(pending)))
     sys.exit(1)
+def registry_state():
+    """all, none, (present, total) or None when the registry cannot be read."""
+    status_req = urllib.request.Request(
+        url.rstrip('/') + "/rest/v1/rpc/get_migration_status", data=b'{}', method="POST",
+        headers={"apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json"})
+    try:
+        have = {entry['version'].partition('_')[0] for entry in json.loads(urllib.request.urlopen(status_req, timeout=60).read())}
+    except Exception:  # noqa: BLE001
+        return None
+    present = sum(1 for name in pending if name.partition('_')[0] in have)
+    return 'all' if present == len(pending) else 'none' if present == 0 else (present, len(pending))
+def settle(reason):
+    """A lost, garbled or gateway answer may follow a COMMIT: ask the registry."""
+    state = registry_state()
+    if state == 'none':
+        time.sleep(float(os.environ.get('SELLF_MIGRATION_RECHECK_SECONDS', '15')))  # a cut-off request may still commit
+        state = registry_state()
+    if state == 'all':
+        print('\033[1;33m⚠️  %s, but the registry shows all %d migrations applied\033[0m' % (reason, len(pending)))
+        return
+    if state == 'none':
+        fail('%s; the migration registry shows none of them' % reason)
+    where = 'could not be read' if state is None else 'shows %d of %d' % state
+    sys.stderr.write('\033[0;31m❌ %s. The result is unknown: the migration registry %s migrations of this release.\033[0m\n'
+                     '   Check supabase_migrations.schema_migrations for %s to %s before starting any version;\n'
+                     '   if only some are present, restore the database from your latest backup.\n'
+                     % (reason, where, pending[0][:14], pending[-1][:14]))
+    sys.exit(4)
 try:
     raw = urllib.request.urlopen(req, timeout=600).read().decode()
 except urllib.error.HTTPError as e:
     text = e.read().decode(errors='replace')
     try:
-        message = json.loads(text).get('message') or text
-    except (ValueError, AttributeError):
-        message = text
-    fail('Migration failed (HTTP %s): %s' % (e.code, message))
-except Exception as e:  # noqa: BLE001
-    fail('Migration request failed: %s' % e)
-try:
-    result = json.loads(raw)
-except ValueError:
-    fail('Invalid migration RPC response: %s' % raw[:300])
-if not isinstance(result, dict) or not isinstance(result.get('success'), bool):
-    fail('Invalid migration RPC response: %s' % raw[:300])
-if not result['success']:
-    fail('Migration failed: %s' % result.get('message', raw[:300]))
-if result.get('skipped') is True:
-    fail('The migration registry changed during the update')
+        error = json.loads(text)
+    except ValueError:
+        error = None
+    message = error.get('message') if isinstance(error, dict) and isinstance(error.get('message'), str) else text[:300]
+    # PostgREST reports a database error as {code, details, hint, message}: rolled back.
+    if isinstance(error, dict) and all(k in error for k in ('code', 'details', 'hint')):
+        fail('Migration failed (HTTP %s): %s' % (e.code, message))
+    settle('Migration request answered HTTP %s without a database error (%s)' % (e.code, message))
+    raw = None
+except urllib.error.URLError as e:
+    if isinstance(e.reason, (ConnectionRefusedError, socket.gaierror)):
+        fail('Migration request could not be sent: %s' % e.reason)
+    settle('Migration request failed: %s' % e.reason)
+    raw = None
+except Exception as e:  # noqa: BLE001  (connection reset, timeout, incomplete read)
+    settle('Migration request failed: %s' % e)
+    raw = None
+if raw is not None:
+    try:
+        result = json.loads(raw)
+    except ValueError:
+        result = None
+    if not isinstance(result, dict) or not isinstance(result.get('success'), bool):
+        settle('Invalid migration RPC response: %s' % raw[:300])
+    elif not result['success']:
+        fail('Migration failed: %s' % result.get('message', raw[:300]))
+    elif result.get('skipped') is True:
+        settle('The migration registry changed during the update')
 for name in pending:
     print('  \033[0;32m✅\033[0m ' + name)
 print('\033[0;32m✅ Database ready\033[0m — %d applied in one transaction, %d already present' % (len(pending), already))
 PY
-then
-  exit 0
-fi
+APPLY_EXIT=$?
+set -e
+case "$APPLY_EXIT" in
+  0) exit 0 ;;
+  4) echo -e "${RED}❌ Migration result unknown — do not start any version before checking the registry${NC}" >&2
+     exit 4 ;;
+esac
 echo -e "${RED}❌ Migration failed — aborting${NC}" >&2
 exit 1
