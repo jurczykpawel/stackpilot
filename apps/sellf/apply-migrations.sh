@@ -87,13 +87,20 @@ command -v curl    >/dev/null 2>&1 || { echo -e "${RED}❌ curl is required on t
 PROJECT="$(printf '%s' "$SUPABASE_URL" | sed -E 's#^https?://([^./]+).*#\1#')"
 echo -e "${BLUE}🗄️  Sellf migrations${NC} → instance '$(basename "$D")' (project: ${PROJECT})"
 
+# The service-role key is never a process argument (other local users can read
+# /proc/<pid>/cmdline): curl reads the headers from a file only this user can
+# read, written by the printf builtin; python3 gets the key through its environment.
+RPC_HEADERS_DIR="$(mktemp -d)"
+trap 'rm -rf "$RPC_HEADERS_DIR"' EXIT
+(umask 077; printf 'apikey: %s\nAuthorization: Bearer %s\nContent-Type: application/json\n' \
+  "$SERVICE_KEY" "$SERVICE_KEY" > "$RPC_HEADERS_DIR/headers")
+
 rpc() {
   # rpc <name> <json-body-file-or-inline> -> prints "<http_code>\n<body>"
   local name="$1" data="$2"
   curl -sS -o /tmp/.sp-rpc-body."$$" -w '%{http_code}' \
     -X POST "${SUPABASE_URL%/}/rest/v1/rpc/${name}" \
-    -H "apikey: ${SERVICE_KEY}" -H "Authorization: Bearer ${SERVICE_KEY}" \
-    -H "Content-Type: application/json" --data "$data"
+    -H "@$RPC_HEADERS_DIR/headers" --data "$data"
 }
 
 # ---------------------------------------------------------------------------
@@ -163,9 +170,10 @@ fi
 # runs in its own block so the error names it; the RPC records the last version
 # and the batch records the others. Same format as Sellf's scripts/upgrade.sh.
 set +e
-python3 - "$MIG_DIR" "$STATUS_BODY" "$SUPABASE_URL" "$SERVICE_KEY" <<'PY'
+SELLF_SERVICE_KEY="$SERVICE_KEY" python3 - "$MIG_DIR" "$STATUS_BODY" "$SUPABASE_URL" <<'PY'
 import hashlib, json, os, re, secrets, socket, sys, time, urllib.request, urllib.error
-directory, status, url, key = sys.argv[1:5]
+directory, status, url = sys.argv[1:4]
+key = os.environ['SELLF_SERVICE_KEY']
 applied = {entry['version'].partition('_')[0] for entry in json.loads(status)}
 release = sorted(f[:-4] for f in os.listdir(directory) if f.endswith('.sql'))
 pending = [name for name in release if name.partition('_')[0] not in applied]

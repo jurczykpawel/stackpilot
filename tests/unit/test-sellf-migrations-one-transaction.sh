@@ -34,9 +34,11 @@ async function runRunner(files, supabaseUrl, serviceKey, env = {}) {
 
 async function withFakeRpc(registry, reply, callback) {
   const calls = [];
+  const keys = [];
   const server = http.createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    keys.push(request.headers.apikey);
     if (request.url.endsWith('/get_migration_status')) {
       const after = calls.length ? reply.registryAfter : undefined;
       if (after && after.status) { response.writeHead(after.status); return response.end(after.body ?? 'unavailable'); }
@@ -49,7 +51,7 @@ async function withFakeRpc(registry, reply, callback) {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
-    return { ...(await callback(`http://127.0.0.1:${server.address().port}`)), calls };
+    return { ...(await callback(`http://127.0.0.1:${server.address().port}`)), calls, keys };
   } finally {
     server.close();
   }
@@ -72,6 +74,25 @@ test('sends every pending migration in one call that records all of them', async
   assert.ok(!call.migration_sql.includes(`VALUES ('20261114110003', 'gamma')`), 'the RPC records the last version itself');
   assert.equal(call.content_checksum, crypto.createHash('sha256').update(call.migration_sql).digest('hex'));
   assert.match(result.output, /3 applied in one transaction, 0 already present/);
+});
+
+test('keeps the service-role key out of every process argument list', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'sellf-migrations-argv-'));
+  const log = path.join(bin, 'argv.log');
+  try {
+    for (const tool of ['curl', 'python3']) {
+      const real = execFileSync('bash', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).trim();
+      fs.writeFileSync(path.join(bin, tool), `#!/bin/bash\nprintf '%s\\n' "$@" >> ${JSON.stringify(log)}\nexec ${JSON.stringify(real)} "$@"\n`, { mode: 0o755 });
+    }
+    const key = 'argv-marker-key';
+    const result = await withFakeRpc([], { body: '{"success":true,"skipped":false}' },
+      url => runRunner(files, url, key, { PATH: `${bin}:${process.env.PATH}` }));
+    assert.equal(result.code, 0, result.output);
+    assert.ok(result.keys.length >= 2 && result.keys.every(k => k === key), 'every request authenticates with the key');
+    assert.ok(!fs.readFileSync(log, 'utf8').includes(key), 'the key must not appear in curl or python3 arguments');
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true });
+  }
 });
 
 test('treats a timestamp-only registry entry as applied', async () => {
