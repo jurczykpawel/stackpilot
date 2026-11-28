@@ -315,9 +315,12 @@ if [ "$UPDATE_MODE" = true ]; then
 
     # Sellf: release verification helpers sourced by update.sh
     REMOTE_RELEASE_LIB=""
+    REMOTE_MIGRATION_CHECK=""
     if [ "$APP_NAME" = "sellf" ]; then
         REMOTE_RELEASE_LIB="/tmp/sp-sellf-release-$$.sh"
         server_copy "$REPO_ROOT/apps/sellf/release-verify.sh" "$REMOTE_RELEASE_LIB"
+        REMOTE_MIGRATION_CHECK="/tmp/sp-sellf-migration-check-$$.sh"
+        server_copy "$REPO_ROOT/apps/sellf/apply-migrations.sh" "$REMOTE_MIGRATION_CHECK"
     fi
 
     # WordPress: shared Redis helper sourced by update.sh
@@ -360,6 +363,9 @@ if [ "$UPDATE_MODE" = true ]; then
     if [ -n "$REMOTE_RELEASE_LIB" ]; then
         ENV_VARS="$ENV_VARS SELLF_RELEASE_LIB='$REMOTE_RELEASE_LIB'"
     fi
+    if [ -n "$REMOTE_MIGRATION_CHECK" ]; then
+        ENV_VARS="$ENV_VARS SELLF_MIGRATION_CHECK='$REMOTE_MIGRATION_CHECK'"
+    fi
 
     if [ -n "$REMOTE_REDIS_LIB" ]; then
         ENV_VARS="$ENV_VARS WP_REDIS_SHARED_LIB='$REMOTE_REDIS_LIB'"
@@ -391,6 +397,9 @@ if [ "$UPDATE_MODE" = true ]; then
     if [ -n "$REMOTE_REDIS_LIB" ]; then
         CLEANUP_CMD="$CLEANUP_CMD '$REMOTE_REDIS_LIB'"
     fi
+    if [ -n "$REMOTE_MIGRATION_CHECK" ]; then
+        CLEANUP_CMD="$CLEANUP_CMD '$REMOTE_MIGRATION_CHECK'"
+    fi
 
     if server_exec_tty "export $ENV_VARS; bash '$REMOTE_SCRIPT' $UPDATE_SCRIPT_ARGS; EXIT_CODE=\$?; $CLEANUP_CMD; exit \$EXIT_CODE"; then
         echo ""
@@ -418,7 +427,10 @@ if [ "$UPDATE_MODE" = true ]; then
             _MIG_INSTANCE="${INSTANCE:-${UPDATE_INSTANCE:-}}"
             _INSTANCE_DIR="/opt/stacks/sellf-${_MIG_INSTANCE:-default}"
             _INSTANCE_SUPABASE_URL=$(server_exec "grep '^SUPABASE_URL=' '$_INSTANCE_DIR/admin-panel/.env.local' 2>/dev/null | cut -d= -f2-" 2>/dev/null || true)
-            SSH_ALIAS="$SSH_ALIAS" INSTANCE="$_MIG_INSTANCE" SUPABASE_URL="$_INSTANCE_SUPABASE_URL" "$REPO_ROOT/local/setup-supabase-migrations.sh" || true
+            if ! SSH_ALIAS="$SSH_ALIAS" INSTANCE="$_MIG_INSTANCE" SUPABASE_URL="$_INSTANCE_SUPABASE_URL" "$REPO_ROOT/local/setup-supabase-migrations.sh"; then
+                msg "$MSG_UPDATE_DB_FAILED"
+                exit 1
+            fi
         fi
     fi
 

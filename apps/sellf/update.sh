@@ -370,6 +370,21 @@ if [ "$RESTART_ONLY" = false ] && [ -f "$TEMP_DIR/scripts/upgrade.sh" ] \
 fi
 # ----- SELLF DOWNLOADED UPDATER END -----
 
+# ----- SELLF MIGRATION CHECK START -----
+# Packages without stage 2: refuse an ambiguous migration set before the
+# application is stopped or any file is replaced. deploy.sh ships the runner.
+if [ "$RESTART_ONLY" = false ] && [ -n "${SELLF_MIGRATION_CHECK:-}" ]; then
+    _check_ec=0
+    CHECK_ONLY=1 SELLF_MIGRATIONS_DIR="$TEMP_DIR/supabase/migrations" INSTANCE="${INSTANCE:-}" \
+        bash "$SELLF_MIGRATION_CHECK" || _check_ec=$?
+    # 3 = migration RPC not installed yet; the deploy step bootstraps it.
+    if [ "$_check_ec" != 0 ] && [ "$_check_ec" != 3 ]; then
+        echo "❌ Update stopped before any change: the release migrations do not match this database." >&2
+        exit 1
+    fi
+fi
+# ----- SELLF MIGRATION CHECK END -----
+
 # =============================================================================
 # 3. STOP APPLICATION
 # =============================================================================
@@ -397,10 +412,16 @@ if [ "$RESTART_ONLY" = false ]; then
     cp -r "$TEMP_DIR/public" "$INSTALL_DIR/admin-panel/" 2>/dev/null || true
     cp "$TEMP_DIR/version.txt" "$INSTALL_DIR/admin-panel/" 2>/dev/null || true
 
-    # Ship migration files so the DB step can apply NEW migrations. Without this
-    # the server keeps the install-time set and new migrations are silently
-    # skipped. The migration runner reads admin-panel/supabase/migrations.
-    cp -r "$TEMP_DIR/supabase" "$INSTALL_DIR/admin-panel/" 2>/dev/null || true
+    # Replace the migration directory as a whole: the runner reads
+    # admin-panel/supabase/migrations, and files left by an earlier release
+    # must not be applied with the new ones.
+    if [ -d "$TEMP_DIR/supabase" ]; then
+        rm -rf "$INSTALL_DIR/admin-panel/supabase.next"
+        cp -r "$TEMP_DIR/supabase" "$INSTALL_DIR/admin-panel/supabase.next"
+        rm -rf "$INSTALL_DIR/admin-panel/supabase"
+        mv "$INSTALL_DIR/admin-panel/supabase.next" "$INSTALL_DIR/admin-panel/supabase"
+    fi
+
 
     # Restore .env.local
     cp "$INSTALL_DIR/.env.local.backup" "$ENV_FILE"
