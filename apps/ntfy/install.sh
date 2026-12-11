@@ -10,7 +10,17 @@
 set -e
 
 APP_NAME="ntfy"
-STACK_DIR="/opt/stacks/$APP_NAME"
+# Optional second server on the same host (e.g. a test channel): its own stack and container.
+if [ -n "${NTFY_INSTANCE:-}" ]; then
+    if ! [[ "$NTFY_INSTANCE" =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]]; then
+        echo "❌ NTFY_INSTANCE must match [a-z0-9][a-z0-9-]{0,30}"; exit 1
+    fi
+    APP_NAME="ntfy-$NTFY_INSTANCE"
+fi
+STACK_DIR="${STACKS_DIR:-/opt/stacks}/$APP_NAME"
+# Upstream for instant push to the official apps; "none" for a server whose messages
+# must not spend the host's ntfy.sh daily allowance (test channels, bulk alerts).
+NTFY_UPSTREAM="${NTFY_UPSTREAM:-https://ntfy.sh}"
 PORT=${PORT:-8085}
 
 # Port binding: Cytrus needs 0.0.0.0, Cloudflare/Caddy/local → 127.0.0.1
@@ -37,6 +47,16 @@ else
     echo "⚠️  No domain - use --domain=... or update BASE_URL later"
 fi
 
+# Required for instant push to the official iOS/Android apps. Self-hosted servers
+# cannot talk to Apple APNs / Google FCM directly, so ntfy relays a wake-up ping
+# via ntfy.sh and the app then fetches the message from THIS server (body stays here).
+# Without this the apps only receive messages on manual refresh (poll), not as push.
+UPSTREAM_LINE=""
+if [ "$NTFY_UPSTREAM" != "none" ]; then
+    UPSTREAM_LINE="      - NTFY_UPSTREAM_BASE_URL=$NTFY_UPSTREAM
+"
+fi
+
 # Basic config with cache enabled
 cat <<EOF | sudo tee docker-compose.yaml > /dev/null
 services:
@@ -50,12 +70,7 @@ services:
       - NTFY_AUTH_FILE=/var/cache/ntfy/user.db
       - NTFY_AUTH_DEFAULT_ACCESS=deny-all
       - NTFY_BEHIND_PROXY=true
-      # Required for instant push to the official iOS/Android apps. Self-hosted servers
-      # cannot talk to Apple APNs / Google FCM directly, so ntfy relays a wake-up ping
-      # via ntfy.sh and the app then fetches the message from THIS server (body stays here).
-      # Without this the apps only receive messages on manual refresh (poll), not as push.
-      - NTFY_UPSTREAM_BASE_URL=https://ntfy.sh
-    volumes:
+$UPSTREAM_LINE    volumes:
       - ./cache:/var/cache/ntfy
     ports:
       - "${BIND_ADDR}$PORT:80"
@@ -72,6 +87,9 @@ services:
 EOF
 
 sudo docker compose up -d
+
+# Multi-instance: tell deploy.sh where this stack lives.
+[ -n "${NTFY_INSTANCE:-}" ] && echo "$STACK_DIR" > /tmp/app_stack_dir
 
 # Health check
 source /opt/stackpilot/lib/health-check.sh 2>/dev/null || true
