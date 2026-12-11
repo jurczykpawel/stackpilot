@@ -85,50 +85,79 @@ else
     echo "🔧 Updating sp-expose and sp-redirect only (skipping Caddy install)..."
 fi
 
+# Behind the Cloudflare proxy {client_ip} is the visitor; loopback covers a local cloudflared tunnel.
+# Ranges from https://www.cloudflare.com/ips-v4 and /ips-v6 (2026-12-11).
+CF_RANGES="173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32"
+CF_BEGIN="# BEGIN StackPilot Cloudflare client address"
+CF_END="# END StackPilot Cloudflare client address"
+CADDYFILE=/etc/caddy/Caddyfile
+if sudo test -f "$CADDYFILE"; then
+    CURRENT=$(sudo cat "$CADDYFILE")
+    OWN=$(printf '%s\n' "$CURRENT" | sed "\|^$CF_BEGIN\$|,\|^$CF_END\$|d")
+    if [ "$(printf '%s\n' "$OWN" | sed 's/#.*//' | grep -v '^[[:space:]]*$' | head -1 | tr -d '[:space:]')" = "{" ]; then
+        msg "$MSG_CADDY_CF_TRUST_MANUAL" "$CADDYFILE" "$CF_RANGES"
+    else
+        NEW=$(printf '%s\n{\n\tservers {\n\t\ttrusted_proxies static %s 127.0.0.1/8 ::1\n\t\tclient_ip_headers Cf-Connecting-IP X-Forwarded-For\n\t}\n}\n%s\n%s' \
+            "$CF_BEGIN" "$CF_RANGES" "$CF_END" "$OWN")
+        if [ "$NEW" != "$CURRENT" ]; then
+            printf '%s\n' "$NEW" | sudo tee "$CADDYFILE" > /dev/null
+            if ! sudo caddy validate --config "$CADDYFILE" --adapter caddyfile; then
+                printf '%s\n' "$CURRENT" | sudo tee "$CADDYFILE" > /dev/null
+                msg "$MSG_CADDY_CF_TRUST_FAILED" "$CADDYFILE"
+                exit 1
+            fi
+        fi
+    fi
+fi
+
 # Creating a lazy wrapper script to add domains easily
 cat <<'EOF' | sudo tee /usr/local/bin/sp-expose > /dev/null
 #!/bin/bash
-# Usage: sp-expose <domain> <port_or_path> [mode] [--cloudflare]
+# Usage: sp-expose <domain> <port_or_path> [mode] [--cloudflare|--cloudflare-tls]
 # Modes:
 #   proxy (default) - reverse_proxy localhost:PORT
 #   static          - file_server from PATH
 #   php             - php_fastcgi + file_server from PATH
 #
 # Flags:
-#   --cloudflare    - HTTP-only (SSL terminates at Cloudflare, prevents redirect loop)
+#   --cloudflare      - HTTP-only (SSL terminates at Cloudflare, prevents redirect loop)
+#   --cloudflare-tls  - HTTPS site behind the Cloudflare proxy (SSL mode Full)
+#   Both pass the visitor address to the app in X-Forwarded-For.
 #
 # Examples:
 #   sp-expose n8n.example.pl 5678                         # proxy mode
 #   sp-expose static.example.pl /var/www/app static       # static mode
 #   sp-expose app.example.pl /var/www/app php             # PHP + static files
 #   sp-expose app.example.pl 5678 proxy --cloudflare      # behind Cloudflare
+#   sp-expose t.example.pl 8084 proxy --cloudflare-tls    # behind Cloudflare, HTTPS origin
 
 DOMAIN=$1
 PORT_OR_PATH=$2
 MODE="${3:-proxy}"
 CLOUDFLARE=false
+BEHIND_CLOUDFLARE=false
 CONF_D="/etc/caddy/conf.d"
 
-# Parse --cloudflare from any position
+# Parse flags from any position
 for arg in "$@"; do
-    if [ "$arg" = "--cloudflare" ]; then
-        CLOUDFLARE=true
-    fi
+    case "$arg" in
+        --cloudflare) CLOUDFLARE=true; BEHIND_CLOUDFLARE=true ;;
+        --cloudflare-tls) BEHIND_CLOUDFLARE=true ;;
+    esac
 done
-# If mode got --cloudflare, reset to default
-if [ "$MODE" = "--cloudflare" ]; then
-    MODE="proxy"
-fi
+# If mode got a flag, reset to default
+case "$MODE" in --*) MODE="proxy" ;; esac
 
 if [ -z "$DOMAIN" ] || [ -z "$PORT_OR_PATH" ]; then
-    echo "Usage: sp-expose <domain> <port_or_path> [mode] [--cloudflare]"
+    echo "Usage: sp-expose <domain> <port_or_path> [mode] [--cloudflare|--cloudflare-tls]"
     echo ""
     echo "Modes:"
     echo "  proxy  - reverse_proxy localhost:PORT (default)"
     echo "  static - file_server from PATH"
     echo ""
     echo "Flags:"
-    echo "  --cloudflare - HTTP-only mode (Cloudflare Flexible SSL)"
+    echo "  --cloudflare     - HTTP-only mode (Cloudflare Flexible SSL)"
+    echo "  --cloudflare-tls - HTTPS site behind the Cloudflare proxy (SSL mode Full)"
     echo ""
     echo "Examples:"
     echo "  sp-expose n8n.example.pl 5678"
@@ -204,12 +233,16 @@ $SITE_ADDR {
 }
 CONFIG
 else
+    PROXY_OPTIONS="        trusted_proxies private_ranges"
+    # {client_ip} is the visitor once the Caddyfile trusts Cloudflare (system/caddy-install.sh)
+    [ "$BEHIND_CLOUDFLARE" = true ] && PROXY_OPTIONS="$PROXY_OPTIONS
+        header_up X-Forwarded-For {client_ip}"
     echo "🚀 Exposing $DOMAIN -> localhost:$PORT_OR_PATH (reverse proxy)"
     cat <<CONFIG | sudo tee -a "$TARGET_FILE"
 
 $SITE_ADDR {
     reverse_proxy localhost:$PORT_OR_PATH {
-        trusted_proxies private_ranges
+$PROXY_OPTIONS
     }
 }
 CONFIG

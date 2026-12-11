@@ -1374,6 +1374,8 @@ MSG_CADDY_DONE_CADDY="✅ Caddy działa."
 MSG_CADDY_DONE_EXPOSE="✅ Narzędzie 'sp-expose' zainstalowane."
 MSG_CADDY_DONE_USAGE="   Użycie: sp-expose app.domena.pl 5000"
 MSG_CADDY_IMPORT_FAILED="❌ Plik %s pozostał bez zmian: Caddy odrzuca go z importem conf.d. Dodaj ręcznie: import /etc/caddy/conf.d/*.caddy"
+MSG_CADDY_CF_TRUST_FAILED="❌ Plik %s pozostał bez zmian: Caddy odrzuca go z blokiem adresu odwiedzającego za Cloudflare."
+MSG_CADDY_CF_TRUST_MANUAL="ℹ️  %s ma własny blok opcji globalnych. Żeby aplikacje za Cloudflare dostawały adres odwiedzającego, dodaj w nim: servers { trusted_proxies static %s 127.0.0.1/8 ::1 ; client_ip_headers Cf-Connecting-IP X-Forwarded-For }"
 
 # ── system/docker-setup.sh ───────────────────────────────────
 MSG_DOCKER_MISSING="🐳 Docker nie znaleziony — instaluję automatycznie..."

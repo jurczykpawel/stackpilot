@@ -40,8 +40,8 @@ exec "${args[@]}"'
 }
 
 install_caddy() {
-    OUTPUT=$(env -i FAKE="$FAKE" HOME="$FAKE" PATH="$FAKE/bin:/usr/bin:/bin" TOOLBOX_LANG="${1:-en}" \
-        bash "$REPO_ROOT/system/caddy-install.sh" 2>&1) && STATUS=0 || STATUS=$?
+    OUTPUT=$(env -i FAKE="$FAKE" HOME="$FAKE" PATH="$FAKE/bin:/usr/bin:/bin" TOOLBOX_LANG="${INSTALL_LANG:-en}" \
+        bash "$REPO_ROOT/system/caddy-install.sh" "$@" 2>&1) && STATUS=0 || STATUS=$?
 }
 
 existing_caddyfile() {
@@ -51,8 +51,15 @@ existing_caddyfile() {
 
 imports() { grep -c '^import /etc/caddy/conf.d/\*.caddy$' "$CADDYFILE" || true; }
 
+trust_blocks() { grep -c 'trusted_proxies static' "$CADDYFILE" || true; }
+
+# Caddy accepts global options only as the first block
+first_block() { sed 's/#.*//' "$CADDYFILE" | grep -v '^[[:space:]]*$' | head -1 | tr -d '[:space:]'; }
+
+managed_caddyfile() { existing_caddyfile '# Managed by StackPilot' 'import /etc/caddy/conf.d/*.caddy'; }
+
 test_runs_with_language_preset() {
-    install_caddy pl
+    INSTALL_LANG=pl install_caddy
     assert_eq "0" "$STATUS" "succeeds"
     assert_contains "$OUTPUT" "Instalacja Caddy" "prints translated messages"
 }
@@ -82,13 +89,59 @@ test_own_configuration_is_kept() {
     assert_true grep -q 'own.example.com' "$CADDYFILE"
     assert_true grep -q 'localhost:9000' "$CADDYFILE"
     assert_eq "1" "$(imports)" "imports conf.d once"
+    assert_eq "1" "$(trust_blocks)" "trusts Cloudflare once"
+    assert_eq "{" "$(first_block)" "global options come first"
+}
+
+test_install_takes_visitor_address_from_cloudflare() {
+    install_caddy
+    assert_eq "0" "$STATUS" "succeeds"
+    assert_eq "1" "$(trust_blocks)" "trusts Cloudflare"
+    assert_true grep -qE 'trusted_proxies static 173[.]245[.]48[.]0/20 .* 2c0f:f248::/32 127[.]0[.]0[.]1/8 ::1$' "$CADDYFILE"
+    assert_true grep -q 'client_ip_headers Cf-Connecting-IP X-Forwarded-For' "$CADDYFILE"
+    assert_eq "{" "$(first_block)" "global options come first"
+}
+
+test_tools_refresh_adds_cloudflare_trust_once() {
+    managed_caddyfile
+    install_caddy --tools-only
+    install_caddy --tools-only
+    assert_eq "0" "$STATUS" "succeeds"
+    assert_eq "1" "$(trust_blocks)" "trusts Cloudflare once"
+    assert_eq "1" "$(imports)" "imports conf.d once"
+}
+
+test_outdated_cloudflare_ranges_are_replaced() {
+    existing_caddyfile '# BEGIN StackPilot Cloudflare client address' '{' '	servers {' \
+        '		trusted_proxies static 10.9.9.0/24' '	}' '}' '# END StackPilot Cloudflare client address' \
+        'import /etc/caddy/conf.d/*.caddy'
+    install_caddy --tools-only
+    assert_eq "1" "$(trust_blocks)" "one trust block"
+    assert_false grep -q '10.9.9.0/24' "$CADDYFILE"
+    assert_true grep -q '173.245.48.0/20' "$CADDYFILE"
+}
+
+test_own_global_options_are_left_unchanged() {
+    existing_caddyfile '{' '	email admin@example.com' '}' 'import /etc/caddy/conf.d/*.caddy'
+    install_caddy
+    assert_eq "0" "$STATUS" "succeeds"
+    assert_eq "0" "$(trust_blocks)" "no second global block"
+    assert_contains "$OUTPUT" "Cf-Connecting-IP" "says what to add by hand"
+}
+
+test_cloudflare_trust_rejected_by_caddy_is_restored() {
+    managed_caddyfile
+    touch "$FAKE/caddy-invalid"
+    install_caddy --tools-only
+    assert_not_eq "0" "$STATUS" "fails"
+    assert_eq "0" "$(trust_blocks)" "unchanged"
 }
 
 test_existing_relative_import_is_not_duplicated() {
     existing_caddyfile 'import conf.d/*'
     install_caddy
     assert_eq "0" "$STATUS" "succeeds"
-    assert_eq "import conf.d/*" "$(cat "$CADDYFILE")" "unchanged"
+    assert_eq "import conf.d/*" "$(grep '^import' "$CADDYFILE")" "the one import is kept"
 }
 
 test_configuration_rejected_by_caddy_is_restored() {
@@ -141,6 +194,29 @@ test_expose_does_not_repeat_an_http_only_site() {
     expose app.internal 8085 proxy --cloudflare
     assert_not_eq "0" "$STATUS" "second run refuses"
     assert_eq "1" "$(grep -c '^http://app.internal {$' "$FAKE/etc/caddy/conf.d/app.internal.caddy")" "one block"
+}
+
+test_expose_behind_cloudflare_passes_visitor_address() {
+    install_caddy
+    expose app.internal 8085 proxy --cloudflare
+    assert_eq "0" "$STATUS" "succeeds"
+    assert_true grep -q '^http://app.internal {$' "$FAKE/etc/caddy/conf.d/app.internal.caddy"
+    assert_true grep -q 'header_up X-Forwarded-For {client_ip}' "$FAKE/etc/caddy/conf.d/app.internal.caddy"
+}
+
+test_expose_behind_cloudflare_with_origin_tls_keeps_https() {
+    install_caddy
+    expose t.example.com 8084 --cloudflare-tls
+    assert_eq "0" "$STATUS" "succeeds"
+    assert_eq "$(printf '\nt.example.com {\n    reverse_proxy localhost:8084 {\n        trusted_proxies private_ranges\n        header_up X-Forwarded-For {client_ip}\n    }\n}')" \
+        "$(cat "$FAKE/etc/caddy/conf.d/t.example.com.caddy")" "HTTPS site passing the visitor address"
+}
+
+test_expose_without_cloudflare_is_unchanged() {
+    install_caddy
+    expose app.internal 8085
+    assert_eq "$(printf '\napp.internal {\n    reverse_proxy localhost:8085 {\n        trusted_proxies private_ranges\n    }\n}')" \
+        "$(cat "$FAKE/etc/caddy/conf.d/app.internal.caddy")" "plain reverse proxy"
 }
 
 run_tests "$0"

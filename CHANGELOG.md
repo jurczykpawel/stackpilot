@@ -2,6 +2,12 @@
 
 User-facing changes to StackPilot. Entries are dated; the project follows the `main` branch.
 
+## 2026-12-11
+
+### Added
+
+- **Visitor address behind Cloudflare:** `system/caddy-install.sh` (also with `--tools-only`) adds a global Caddy block that trusts the Cloudflare address ranges and a local cloudflared tunnel, so `{client_ip}` and the access logs show the visitor. `sp-expose <domain> <port> proxy --cloudflare` and the new `--cloudflare-tls` (HTTPS site behind the Cloudflare proxy, SSL mode Full) pass that address to the application as the only `X-Forwarded-For` value. To apply it to a site exposed earlier, remove its file from `/etc/caddy/conf.d/` and expose it again with one of the flags. A Caddyfile with its own global options block is left unchanged; the installer prints the lines to add.
+
 ## 2026-11-26
 
 ### Changed

@@ -1375,6 +1375,8 @@ MSG_CADDY_DONE_CADDY="✅ Caddy is running."
 MSG_CADDY_DONE_EXPOSE="✅ 'sp-expose' tool installed."
 MSG_CADDY_DONE_USAGE="   Usage: sp-expose app.domain.com 5000"
 MSG_CADDY_IMPORT_FAILED="❌ Your %s was left unchanged: Caddy rejects it with the conf.d import. Add it by hand: import /etc/caddy/conf.d/*.caddy"
+MSG_CADDY_CF_TRUST_FAILED="❌ Your %s was left unchanged: Caddy rejects it with the Cloudflare client address block."
+MSG_CADDY_CF_TRUST_MANUAL="ℹ️  %s has its own global options block. For the visitor address behind Cloudflare add inside it: servers { trusted_proxies static %s 127.0.0.1/8 ::1 ; client_ip_headers Cf-Connecting-IP X-Forwarded-For }"
 
 # ── system/docker-setup.sh ───────────────────────────────────
 MSG_DOCKER_MISSING="🐳 Docker not found — installing automatically..."
