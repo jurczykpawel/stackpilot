@@ -10,6 +10,16 @@ A server for sending PUSH notifications to phone and desktop. Replaces paid Push
 ./local/deploy.sh ntfy --ssh=ALIAS --domain-type=local --yes
 ```
 
+### Second server on the same host
+
+`NTFY_INSTANCE=<name>` installs a separate stack and container (`/opt/stacks/ntfy-<name>`).
+`NTFY_UPSTREAM=none` drops the ntfy.sh upstream: messages are not pushed to phones (only on
+refresh), and they never count against the host's ntfy.sh daily limit. Use it for test channels:
+
+```bash
+NTFY_INSTANCE=test NTFY_UPSTREAM=none ./local/deploy.sh ntfy --ssh=ALIAS --domain-type=cloudflare --domain=ntfy-test.example.com --yes
+```
+
 ## Requirements
 
 - **RAM:** ~128MB (container limit: 128MB)
