@@ -40,6 +40,7 @@ SKIP_PATTERNS=(
     "tests/mocks/"
     "node_modules/"
     ".git/"
+    "priv/"           # gitignored private scratch, never in CI
 )
 
 echo "--- ShellCheck Analysis ---"

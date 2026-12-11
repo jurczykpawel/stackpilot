@@ -26,7 +26,7 @@ SELLF_SUPABASE_CONFIG="${SELLF_SUPABASE_CONFIG:-$HOME/.config/stackpilot/sellf/s
 # Migrate from legacy config path if needed
 if [ ! -d "$SELLF_CONFIG_DIR" ] && [ -d "$HOME/.config/sellf" ]; then
     mkdir -p "$(dirname "$SELLF_CONFIG_DIR")"
-    cp -r "$HOME/.config/sellf" "$SELLF_CONFIG_DIR"
+    cp -R "$HOME/.config/sellf" "$SELLF_CONFIG_DIR"
 fi
 
 # =============================================================================

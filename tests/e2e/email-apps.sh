@@ -98,10 +98,10 @@ run_app() {
     [ "$first_hash" = "$(ssh "$SSH_HOST" "sudo sha256sum '/opt/stacks/$app/.env'" | cut -d' ' -f1)" ] || return 1
     case "$app" in
         notifuse|plunk)
-            ssh "$SSH_HOST" "cd '/opt/stacks/$app'; sudo docker compose exec -T '$dbservice' psql -U '$dbuser' -d '$dbname' -tAc 'SELECT value FROM stackpilot_e2e_probe'" | grep -qx "$RUN_TOKEN" || return 1
+            ssh "$SSH_HOST" "cd '/opt/stacks/$app'; sudo docker compose exec -T '$dbservice' psql -U '$dbuser' -d '$dbname' -tAc 'SELECT value FROM stackpilot_e2e_probe'" | grep -x "$RUN_TOKEN" >/dev/null || return 1
             ;;
         mailcheap)
-            ssh "$SSH_HOST" "cd '/opt/stacks/$app'; sudo docker compose exec -T mongo sh -c 'mongosh --quiet \"mongodb://127.0.0.1:27017/mailcheap?serverSelectionTimeoutMS=20000&connectTimeoutMS=20000\" -u root -p \"\$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval '\"'\"'print(db.stackpilot_e2e_probe.findOne().value)'\"'\"''" | grep -qx "$RUN_TOKEN" || return 1
+            ssh "$SSH_HOST" "cd '/opt/stacks/$app'; sudo docker compose exec -T mongo sh -c 'mongosh --quiet \"mongodb://127.0.0.1:27017/mailcheap?serverSelectionTimeoutMS=20000&connectTimeoutMS=20000\" -u root -p \"\$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval '\"'\"'print(db.stackpilot_e2e_probe.findOne().value)'\"'\"''" | grep -x "$RUN_TOKEN" >/dev/null || return 1
             ;;
     esac
     ssh "$SSH_HOST" "set -o pipefail; curl -fsS --max-time 15 'http://127.0.0.1:$port$health' >/dev/null" || return 1

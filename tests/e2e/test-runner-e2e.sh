@@ -122,7 +122,7 @@ e2e_test() {
 
     if [ "$deploy_exit" -ne 0 ]; then
         # Check for resource constraints
-        if echo "$deploy_output" | grep -qiE "not enough|insufficient|requires.*MB|requires.*RAM|not enough space|Wymagane.*MB|Wymagane.*RAM|nie uruchomi|za mało|Installation failed.*RAM|required.*MB RAM"; then
+        if grep -qiE "not enough|insufficient|requires.*MB|requires.*RAM|not enough space|Wymagane.*MB|Wymagane.*RAM|nie uruchomi|za mało|Installation failed.*RAM|required.*MB RAM" <<< "$deploy_output"; then
             echo -e "  ${E2E_YELLOW}SKIP: resource constraint${E2E_NC}"
             echo "$deploy_output" | grep -iE "RAM:|Disk:|requires|required" | tail -3 | sed 's/^/    /'
             E2E_RESULTS+=("SKIP|$app|resource constraint")
@@ -132,7 +132,7 @@ e2e_test() {
         fi
 
         # Check for git clone / repo access failures (private or non-existent repo)
-        if echo "$deploy_output" | grep -qiE "fatal:.*git|could not read Username|repository not found|Authentication failed.*github|remote: Repository.*not found"; then
+        if grep -qiE "fatal:.*git|could not read Username|repository not found|Authentication failed.*github|remote: Repository.*not found" <<< "$deploy_output"; then
             echo -e "  ${E2E_YELLOW}SKIP: git repo not accessible (private or missing)${E2E_NC}"
             E2E_RESULTS+=("SKIP|$app|git repo not accessible")
             E2E_SKIP=$((E2E_SKIP + 1))
@@ -141,7 +141,7 @@ e2e_test() {
         fi
 
         # Check for Docker registry access failures (private image, no auth, or rate limit)
-        if echo "$deploy_output" | grep -qiE "error from registry: denied|denied: denied|unauthorized: unauthorized|pull access denied|requested access to the resource is denied|unauthenticated pull rate limit|You have reached your.*pull rate limit"; then
+        if grep -qiE "error from registry: denied|denied: denied|unauthorized: unauthorized|pull access denied|requested access to the resource is denied|unauthenticated pull rate limit|You have reached your.*pull rate limit" <<< "$deploy_output"; then
             echo -e "  ${E2E_YELLOW}SKIP: Docker registry access denied or rate limited${E2E_NC}"
             E2E_RESULTS+=("SKIP|$app|registry access denied or rate limited")
             E2E_SKIP=$((E2E_SKIP + 1))
@@ -150,7 +150,7 @@ e2e_test() {
         fi
 
         # Check for disk full errors during image pull
-        if echo "$deploy_output" | grep -qiE "no space left on device|write.*containerd.*no space|Quota exceeded|disk quota exceeded"; then
+        if grep -qiE "no space left on device|write.*containerd.*no space|Quota exceeded|disk quota exceeded" <<< "$deploy_output"; then
             echo -e "  ${E2E_YELLOW}SKIP: disk full during image pull${E2E_NC}"
             E2E_RESULTS+=("SKIP|$app|disk full during pull")
             E2E_SKIP=$((E2E_SKIP + 1))
@@ -159,7 +159,7 @@ e2e_test() {
         fi
 
         # Check for Docker daemon / containerd infrastructure errors (transient, not code bugs)
-        if echo "$deploy_output" | grep -qiE "mount callback failed|lease does not exist|failed to extract layer|failed to commit snapshot|containerd.*not found|overlayfs.*error|no such file or directory.*containerd"; then
+        if grep -qiE "mount callback failed|lease does not exist|failed to extract layer|failed to commit snapshot|containerd.*not found|overlayfs.*error|no such file or directory.*containerd" <<< "$deploy_output"; then
             echo -e "  ${E2E_YELLOW}SKIP: Docker/containerd infrastructure error (transient)${E2E_NC}"
             echo "$deploy_output" | grep -iE "mount callback|lease does not|failed to extract|failed to commit" | tail -2 | sed 's/^/    /'
             E2E_RESULTS+=("SKIP|$app|Docker infra error (containerd)")
@@ -180,7 +180,7 @@ e2e_test() {
     if [ -n "$LANG_TEST" ]; then
         if [ "$LANG_TEST" = "pl" ]; then
             # Check that deploy output contains some Polish strings
-            if echo "$deploy_output" | grep -qE "Wdrażanie|Konfiguracja|Sprawdzanie|Gotowe|Sukces"; then
+            if grep -qE "Wdrażanie|Konfiguracja|Sprawdzanie|Gotowe|Sukces" <<< "$deploy_output"; then
                 echo -e "  ${E2E_GREEN}i18n: Polish output confirmed${E2E_NC}"
             else
                 echo -e "  ${E2E_RED}FAIL: i18n broken — no Polish strings in deploy output (TOOLBOX_LANG=pl not working)${E2E_NC}"
@@ -373,7 +373,7 @@ suite_provider_mikrus() {
     local detect_output
     detect_output=$(ssh "$E2E_SSH" 'bash -c "source /opt/stackpilot/lib/providers/detect.sh 2>/dev/null && echo PROVIDER=\$TOOLBOX_PROVIDER"' 2>/dev/null)
 
-    if echo "$detect_output" | grep -q "PROVIDER=mikrus"; then
+    if grep -q "PROVIDER=mikrus" <<< "$detect_output"; then
         echo -e "  ${E2E_GREEN}PASS: auto-detected mikrus provider${E2E_NC}"
         E2E_RESULTS+=("PASS|provider-detect|auto-detected mikrus")
         E2E_PASS=$((E2E_PASS + 1))
@@ -628,8 +628,8 @@ suite_domain_caddy() {
         -H "Content-Type: application/json" \
         --data "{\"type\":\"AAAA\",\"name\":\"$test_domain\",\"content\":\"$server_ip\",\"ttl\":60,\"proxied\":false}" 2>/dev/null)
 
-    if ! echo "$dns_response" | grep -q '"success":true'; then
-        if echo "$dns_response" | grep -qi "identical record already exists\|already exists"; then
+    if ! grep -q '"success":true' <<< "$dns_response"; then
+        if grep -qi "identical record already exists\|already exists" <<< "$dns_response"; then
             echo -e "  ${E2E_YELLOW}DNS record already exists — reusing${E2E_NC}"
         else
             echo -e "  ${E2E_YELLOW}SKIP: failed to create DNS record${E2E_NC}"
@@ -959,7 +959,7 @@ suite_static_hosting() {
     if [ "$https_exit" -eq 0 ]; then
         local body
         body=$(ssh "$E2E_SSH" "curl -s --max-time 10 'https://$test_domain/'" 2>/dev/null)
-        echo "$body" | grep -q "StackPilot E2E OK" && content_ok=true
+        grep -q "StackPilot E2E OK" <<< "$body" && content_ok=true
     fi
 
     if [ "$https_exit" -eq 0 ] && [ "$content_ok" = true ]; then
@@ -1041,7 +1041,7 @@ suite_php_hosting() {
         local body
         body=$(ssh "$E2E_SSH" "curl -s --max-time 10 'https://$test_domain/'" 2>/dev/null)
         # PHP should output the string, not show the source
-        echo "$body" | grep -q "StackPilot PHP E2E OK" && php_ok=true
+        grep -q "StackPilot PHP E2E OK" <<< "$body" && php_ok=true
     fi
 
     if [ "$https_exit" -eq 0 ] && [ "$php_ok" = true ]; then
@@ -1141,7 +1141,7 @@ suite_health_check() {
     while [ "$elapsed" -lt 60 ]; do
         local status
         status=$(ssh "$E2E_SSH" "docker ps --filter 'name=ntfy' --format '{{.Status}}' 2>/dev/null" 2>/dev/null)
-        if echo "$status" | grep -qi "healthy"; then
+        if grep -qi "healthy" <<< "$status"; then
             is_healthy=true
             break
         fi
@@ -1157,7 +1157,7 @@ suite_health_check() {
         local final_status
         final_status=$(ssh "$E2E_SSH" "docker ps --filter 'name=ntfy' --format '{{.Status}}' 2>/dev/null" 2>/dev/null)
         echo -e "  ${E2E_YELLOW}INFO: ntfy status after 60s: $final_status${E2E_NC}"
-        if echo "$final_status" | grep -qi "up"; then
+        if grep -qi "up" <<< "$final_status"; then
             # Container is Up but not healthy — check if HEALTHCHECK is actually defined
             local hc_def
             hc_def=$(ssh "$E2E_SSH" "docker inspect ntfy --format '{{json .Config.Healthcheck}}' 2>/dev/null" 2>/dev/null)

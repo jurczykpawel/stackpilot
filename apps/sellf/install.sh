@@ -563,8 +563,8 @@ else
 
     if [ -d "$STANDALONE_DIR" ]; then
         cp "$ENV_FILE" "$STANDALONE_DIR/.env.local"
-        cp -r "$INSTALL_DIR/admin-panel/.next/static" "$STANDALONE_DIR/.next/" 2>/dev/null || true
-        cp -r "$INSTALL_DIR/admin-panel/public" "$STANDALONE_DIR/" 2>/dev/null || true
+        cp -R "$INSTALL_DIR/admin-panel/.next/static" "$STANDALONE_DIR/.next/" 2>/dev/null || true
+        cp -R "$INSTALL_DIR/admin-panel/public" "$STANDALONE_DIR/" 2>/dev/null || true
         echo "✅ Standalone configured (env + static files)"
     else
         echo "⚠️  No standalone folder - using standard start"

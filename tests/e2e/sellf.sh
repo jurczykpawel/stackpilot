@@ -138,7 +138,7 @@ sellf_postcheck_runtime() {
         # Extra: confirm port is held by Docker (not PM2 leftover)
         local port_holder
         port_holder=$(ssh "$E2E_SSH" "ss -tlnp | grep ':${port} '" 2>/dev/null)
-        if echo "$port_holder" | grep -q "next-server\|node.*standalone"; then
+        if grep -q "next-server\|node.*standalone" <<< "$port_holder"; then
             echo -e "  ${E2E_RED}POST-CHECK FAIL: port $port is held by Node/PM2, not Docker${E2E_NC}"
             E2E_RESULTS+=("FAIL|$test_label|post-check: PM2 holds port instead of Docker")
             E2E_FAIL=$((E2E_FAIL + 1))

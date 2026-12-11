@@ -119,7 +119,7 @@ case "$STATUS_CODE" in
     echo -e "${RED}❌ get_migration_status RPC failed (HTTP ${STATUS_CODE:-???})${NC}" >&2
     echo "   $STATUS_BODY" | head -1 >&2
     # PostgREST reports a missing function as 404, but some setups answer 400/PGRST202.
-    if printf '%s' "$STATUS_BODY" | grep -q 'PGRST202\|Could not find the function'; then
+    if grep -q 'PGRST202\|Could not find the function' <<< "$STATUS_BODY"; then
       echo -e "${YELLOW}ℹ️  Treating as fresh database (RPC missing).${NC}"
       exit 3
     fi

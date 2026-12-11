@@ -408,8 +408,8 @@ if [ "$RESTART_ONLY" = false ]; then
     rm -rf "$INSTALL_DIR/admin-panel/public"
 
     # Copy new files
-    cp -r "$TEMP_DIR/.next" "$INSTALL_DIR/admin-panel/"
-    cp -r "$TEMP_DIR/public" "$INSTALL_DIR/admin-panel/" 2>/dev/null || true
+    cp -R "$TEMP_DIR/.next" "$INSTALL_DIR/admin-panel/"
+    cp -R "$TEMP_DIR/public" "$INSTALL_DIR/admin-panel/" 2>/dev/null || true
     cp "$TEMP_DIR/version.txt" "$INSTALL_DIR/admin-panel/" 2>/dev/null || true
 
     # Replace the migration directory as a whole: the runner reads
@@ -417,7 +417,7 @@ if [ "$RESTART_ONLY" = false ]; then
     # must not be applied with the new ones.
     if [ -d "$TEMP_DIR/supabase" ]; then
         rm -rf "$INSTALL_DIR/admin-panel/supabase.next"
-        cp -r "$TEMP_DIR/supabase" "$INSTALL_DIR/admin-panel/supabase.next"
+        cp -R "$TEMP_DIR/supabase" "$INSTALL_DIR/admin-panel/supabase.next"
         rm -rf "$INSTALL_DIR/admin-panel/supabase"
         mv "$INSTALL_DIR/admin-panel/supabase.next" "$INSTALL_DIR/admin-panel/supabase"
     fi
@@ -457,8 +457,8 @@ if [ -d "$STANDALONE_DIR" ]; then
     echo "   Updating configuration in standalone..."
     cp "$ENV_FILE" "$STANDALONE_DIR/.env.local"
     if [ "$RESTART_ONLY" = false ]; then
-        cp -r "$INSTALL_DIR/admin-panel/.next/static" "$STANDALONE_DIR/.next/" 2>/dev/null || true
-        cp -r "$INSTALL_DIR/admin-panel/public" "$STANDALONE_DIR/" 2>/dev/null || true
+        cp -R "$INSTALL_DIR/admin-panel/.next/static" "$STANDALONE_DIR/.next/" 2>/dev/null || true
+        cp -R "$INSTALL_DIR/admin-panel/public" "$STANDALONE_DIR/" 2>/dev/null || true
     fi
 fi
 
