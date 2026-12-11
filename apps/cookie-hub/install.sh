@@ -10,6 +10,7 @@ set -e
 APP_NAME="cookie-hub"
 echo "--- Cookie Hub Setup (Klaro!) ---"
 echo "Centralized server for Cookie Consent scripts."
+echo "Deprecated: Cookie Hub keeps working, but it is being replaced by TrackStack and will be removed when TrackStack is released."
 
 # Required: DOMAIN
 if [ -z "$DOMAIN" ]; then

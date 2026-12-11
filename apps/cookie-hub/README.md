@@ -1,5 +1,7 @@
 # Cookie Hub (Klaro!) - Consent Management
 
+> **Deprecated.** Cookie Hub keeps working, but it is being replaced by TrackStack and will be removed from the catalog when TrackStack is released.
+
 A central GDPR/Cookie consent management server. Stop configuring cookie banners on every site separately.
 
 ## Installation
