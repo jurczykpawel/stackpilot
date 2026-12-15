@@ -98,7 +98,7 @@ else
     if [ -f "$SCRIPT_DIR/dns-add.sh" ]; then
         "$SCRIPT_DIR/dns-add.sh" "$DOMAIN" "$SSH_ALIAS" || echo "   (DNS may already exist)"
     fi
-    EXPOSE_FLAGS=""
+    EXPOSE_FLAGS="--cloudflare-tls"
 fi
 echo ""
 
