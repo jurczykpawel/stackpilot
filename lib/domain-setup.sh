@@ -419,7 +419,10 @@ caddy_publish_site() {
     [ "$MODE" = "proxy" ] && OK_MSG="$MSG_DOM_RP_OK"
 
     # sp-expose also refuses a domain it already serves (redeploy, or install.sh added it)
-    if ! server_exec "sp-expose '$SITE_DOMAIN' '$TARGET' '$MODE'"; then
+    # Behind the Cloudflare proxy the application should see the visitor, not Cloudflare
+    local FLAGS=""
+    [ "$MODE" = "proxy" ] && [ "${DOMAIN_TYPE:-}" = "cloudflare" ] && FLAGS=" --cloudflare-tls"
+    if ! server_exec "sp-expose '$SITE_DOMAIN' '$TARGET' '$MODE'$FLAGS"; then
         if ! caddy_site_exists "$SITE_DOMAIN"; then
             msg "$MSG_DOM_EXPOSE_FAIL" "$SITE_DOMAIN" >&2
             msg "$MSG_DOM_EXPOSE_CHECK" "${SSH_ALIAS:-vps}" >&2

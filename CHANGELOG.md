@@ -2,6 +2,12 @@
 
 User-facing changes to StackPilot. Entries are dated; the project follows the `main` branch.
 
+## 2026-12-15
+
+### Changed
+
+- **Visitor address for Cloudflare-proxied domains:** `--domain-type=cloudflare` and `local/add-app-hosting.sh` now expose reverse-proxied sites with `--cloudflare-tls`, so the application sees the visitor address without a manual step. Static and PHP sites are unchanged. Sites exposed earlier keep their current block until you remove it and expose it again.
+
 ## 2026-12-11
 
 ### Added

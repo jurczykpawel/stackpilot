@@ -177,6 +177,16 @@ test_cloudflare_path_installs_caddy() {
     assert_eq "run" "$(calls installer.log)" "installer ran once"
 }
 
+test_cloudflare_proxy_site_passes_the_visitor_address() {
+    configure_cloudflare
+    assert_eq "app.internal 8085 proxy --cloudflare-tls" "$(calls sp-expose.log)" "flag for the Cloudflare proxy"
+}
+
+test_caddy_type_site_gets_no_cloudflare_flag() {
+    configure
+    assert_eq "app.internal 8085 proxy" "$(calls sp-expose.log)" "no flag"
+}
+
 test_cloudflare_path_installer_failure_is_an_error() {
     INSTALL_RESULT=fail
     configure_cloudflare
