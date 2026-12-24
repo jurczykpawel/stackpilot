@@ -14,6 +14,7 @@ INSTALL_SH="$REPO_ROOT/apps/ntfy/install.sh"
 source "$TESTS_DIR/test-runner.sh"
 
 setup() {
+    rm -f /tmp/app_stack_dir # a global file: clear what an earlier run left
     TEST_TMPDIR=$(mktemp -d)
     MOCK_BIN="$TEST_TMPDIR/bin"
     mkdir -p "$MOCK_BIN"
