@@ -648,7 +648,11 @@ MSG_SELLF_STRIPE_COLLECTED="${GREEN}✅ Klucze Stripe zebrane${NC}"
 MSG_SELLF_STRIPE_SKIPPED="⏭️  Pominięto — możesz skonfigurować Stripe w panelu po instalacji."
 
 # sellf_show_post_install_reminders
-MSG_SELLF_POST_ADMIN="👤 Otwórz %s — pierwszy użytkownik zostanie adminem"
+MSG_SELLF_POST_ADMIN="👤 Otwórz %s — administratorem zostaje konto z adresu podanego przy instalacji; bez adresu pierwsze konto z potwierdzonym adresem"
+MSG_SELLF_ADMIN_EMAIL_PROMPT="Adres administratora sklepu (Enter = pomiń)"
+MSG_SELLF_ADMIN_EMAIL_INVALID="❌ Podaj pełny adres, np. ania@sklep.pl"
+MSG_SELLF_ADMIN_EMAIL_MISSING="⚠️  Brak adresu administratora sklepu: administratorem zostanie pierwsze konto z potwierdzonym adresem. Zarejestruj się zaraz po instalacji albo ustaw SELLF_ADMIN_EMAIL."
+MSG_SELLF_ADMIN_EMAIL_KEPT="ℹ️  Adres administratora jest już ustawiony i zostaje: %s"
 MSG_SELLF_POST_WEBHOOK="${YELLOW}💳 Stripe Webhook:${NC}"
 MSG_SELLF_POST_WH_STEP1="   1. Otwórz: https://dashboard.stripe.com/webhooks"
 MSG_SELLF_POST_WH_STEP2="   2. Dodaj endpoint: %s/api/webhooks/stripe"

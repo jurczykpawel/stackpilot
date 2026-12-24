@@ -955,7 +955,7 @@ sellf_show_post_install_reminders() {
         BASE_URL="http://localhost:$PORT"
     fi
 
-    # First user = admin
+    # Who becomes admin
     echo ""
     msg "$MSG_SELLF_POST_ADMIN" "$BASE_URL"
 

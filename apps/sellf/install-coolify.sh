@@ -44,11 +44,14 @@
 #
 #   Self-hosted Coolify (default):
 #     --ssh-host           SSH alias or user@host for the target VPS (required)
-#     --admin-email        Admin email to register in Coolify (default: pavveldev@gmail.com)
+#     --admin-email        Coolify login and Sellf shop administrator (or
+#                          SELLF_ADMIN_EMAIL); asked for on a terminal, else required
 #     --admin-password     Admin password (default: random)
 #     --skip-coolify-install Skip installing Coolify (use already-installed instance)
 #
 #   Coolify Cloud (--coolify-cloud):
+#     --admin-email        Sellf shop administrator only; without it the first
+#                          account with a confirmed email becomes admin
 #     --coolify-cloud      Use Coolify Cloud (https://app.coolify.io) instead of installing on a VPS
 #     --coolify-base       Override Cloud base URL (default: https://app.coolify.io)
 #     --coolify-token      API token from Cloud UI → Keys & Tokens (required)
@@ -61,7 +64,6 @@ set -e
 
 # ---------- Argument parsing ----------
 SSH_HOST=""
-ADMIN_EMAIL="pavveldev@gmail.com"
 ADMIN_PASSWORD=""
 SKIP_COOLIFY_INSTALL=0
 SKIP_SUPABASE=0
@@ -72,7 +74,7 @@ SERVER_UUID_IN=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --ssh-host)             SSH_HOST="$2"; shift 2 ;;
-        --admin-email)          ADMIN_EMAIL="$2"; shift 2 ;;
+        --admin-email)          SELLF_ADMIN_EMAIL="$2"; shift 2 ;;
         --admin-password)       ADMIN_PASSWORD="$2"; shift 2 ;;
         --project-name)         PROJECT_NAME="$2"; shift 2 ;;
         --supabase-org)         SUPABASE_ORG_ID="$2"; shift 2 ;;
@@ -113,6 +115,15 @@ if [ "$COOLIFY_CLOUD" = "1" ]; then
     [ -z "$SERVER_UUID_IN" ]   && { echo "❌ --coolify-cloud requires --server-uuid <uuid-of-server-added-to-cloud>"; exit 1; }
 else
     [ -z "$SSH_HOST" ] && { echo "❌ --ssh-host is required for self-hosted Coolify (or use --coolify-cloud)."; exit 1; }
+fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/../../lib/i18n.sh"
+source "$SCRIPT_DIR/release-verify.sh"
+sellf_resolve_admin_email || exit 1
+if [ "$COOLIFY_CLOUD" = "0" ] && [ -z "$SELLF_ADMIN_EMAIL" ]; then
+    # Self-hosted: the same address is the Coolify login, so it is required
+    [ ! -t 0 ] || sellf_resolve_admin_email true || exit 1
+    [ -n "$SELLF_ADMIN_EMAIL" ] || { echo "❌ --admin-email is required for self-hosted Coolify."; exit 1; }
 fi
 PROJECT_NAME="${PROJECT_NAME:-sellf-$(date +%s)}"
 SUPABASE_REGION="${SUPABASE_REGION:-eu-central-1}"
@@ -188,6 +199,9 @@ if [ -z "$STRIPE_SK" ] || [ -z "$STRIPE_PK" ]; then
 fi
 case "$STRIPE_SK" in sk_test_*) ;; *) echo "❌ STRIPE_SK must start with sk_test_"; exit 1 ;; esac
 case "$STRIPE_PK" in pk_test_*) ;; *) echo "❌ STRIPE_PK must start with pk_test_"; exit 1 ;; esac
+if [ -z "$SELLF_ADMIN_EMAIL" ] && [ -t 0 ]; then sellf_resolve_admin_email true || exit 1; fi
+[ -n "$SELLF_ADMIN_EMAIL" ] || sellf_warn_admin_email
+ADMIN_EMAIL="$SELLF_ADMIN_EMAIL"
 
 # Supabase org (only needed when creating a project)
 if [ "$SKIP_SUPABASE" = "0" ] && [ -z "$SUPABASE_ORG_ID" ]; then
@@ -229,7 +243,7 @@ else
         REG_RESULT=$(curl -s -b "$COOKIES" -c "$COOKIES" -X POST "$COOLIFY_BASE/register" \
             -d "_token=$TOKEN" \
             -d "name=Pawel" \
-            -d "email=$ADMIN_EMAIL" \
+            --data-urlencode "email=$ADMIN_EMAIL" \
             -d "password=$ADMIN_PASSWORD" \
             -d "password_confirmation=$ADMIN_PASSWORD" \
             -d "terms=on" \
@@ -342,7 +356,7 @@ SITE_URL="$APP_DOMAIN"
 echo "        domain: $APP_DOMAIN"
 
 # ---------- Step 8: Set env vars ----------
-echo "[8/11] Setting 12 environment variables on Coolify app…"
+echo "[8/11] Setting environment variables on Coolify app…"
 set_env() {
     curl -s -o /dev/null -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" \
         -X POST "$COOLIFY_BASE/api/v1/applications/$APP_UUID/envs" \
@@ -360,6 +374,7 @@ set_env TRUSTED_PROXY                 "true"
 set_env APP_ENCRYPTION_KEY            "$APP_ENCRYPTION_KEY"
 set_env LOGINWALL_SECRET              "$LOGINWALL_SECRET"
 set_env PORT                          "3000"
+[ -z "$SELLF_ADMIN_EMAIL" ] || set_env SELLF_ADMIN_EMAIL "$SELLF_ADMIN_EMAIL"
 
 # ---------- Step 9: Trigger deploy + wait ----------
 echo "[9/11] Triggering deploy (build typically takes 5–10 minutes)…"
@@ -458,6 +473,6 @@ else
 fi
 echo "   Credentials saved to: $ENV_FILE  (chmod 600)"
 echo ""
-echo "   Coolify admin login:       $COOLIFY_BASE  ($ADMIN_EMAIL / $ADMIN_PASSWORD)"
+[ "$COOLIFY_CLOUD" = "1" ] || echo "   Coolify admin login:       $COOLIFY_BASE  ($ADMIN_EMAIL / $ADMIN_PASSWORD)"
 echo "   Stripe events (test mode): https://dashboard.stripe.com/test/webhooks/$WH_ID"
 echo "   Supabase dashboard:        https://supabase.com/dashboard/project/$PROJECT_REF"

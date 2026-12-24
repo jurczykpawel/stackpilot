@@ -649,7 +649,11 @@ MSG_SELLF_STRIPE_COLLECTED="${GREEN}✅ Stripe keys collected${NC}"
 MSG_SELLF_STRIPE_SKIPPED="⏭️  Skipped - you can configure Stripe in the panel after installation."
 
 # sellf_show_post_install_reminders
-MSG_SELLF_POST_ADMIN="👤 Open %s - the first user will become admin"
+MSG_SELLF_POST_ADMIN="👤 Open %s - the account with the email given during installation becomes admin; without one, the first account with a confirmed email"
+MSG_SELLF_ADMIN_EMAIL_PROMPT="Shop administrator email (Enter to skip)"
+MSG_SELLF_ADMIN_EMAIL_INVALID="❌ Enter a full address, e.g. anna@shop.com"
+MSG_SELLF_ADMIN_EMAIL_MISSING="⚠️  No shop administrator email: the first account with a confirmed email becomes admin. Register right after installation or set SELLF_ADMIN_EMAIL."
+MSG_SELLF_ADMIN_EMAIL_KEPT="ℹ️  The administrator email is already configured and stays: %s"
 MSG_SELLF_POST_WEBHOOK="${YELLOW}💳 Stripe Webhook:${NC}"
 MSG_SELLF_POST_WH_STEP1="   1. Open: https://dashboard.stripe.com/webhooks"
 MSG_SELLF_POST_WH_STEP2="   2. Add endpoint: %s/api/webhooks/stripe"

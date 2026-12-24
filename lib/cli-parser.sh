@@ -96,6 +96,7 @@ export DOMAIN="${DOMAIN:-}"
 export DOMAIN_TYPE="${DOMAIN_TYPE:-}"
 export SUPABASE_PROJECT="${SUPABASE_PROJECT:-}"
 export SUPABASE_MODE="${SUPABASE_MODE:-cloud}"
+export SELLF_ADMIN_EMAIL="${SELLF_ADMIN_EMAIL:-}"
 export RUNTIME="${RUNTIME:-pm2}"
 export INSTANCE="${INSTANCE:-}"
 export APP_PORT="${APP_PORT:-}"
@@ -165,6 +166,9 @@ parse_args() {
             --supabase) SUPABASE_MODE="$2"; shift ;;
             --supabase-project=*) SUPABASE_PROJECT="${1#*=}" ;;
             --supabase-project) SUPABASE_PROJECT="$2"; shift ;;
+
+            --admin-email=*) SELLF_ADMIN_EMAIL="${1#*=}" ;;
+            --admin-email) SELLF_ADMIN_EMAIL="$2"; shift ;;
 
             # Runtime (for Sellf: pm2 or docker)
             --runtime=*) RUNTIME="${1#*=}" ;;

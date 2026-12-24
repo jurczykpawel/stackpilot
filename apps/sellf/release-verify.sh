@@ -463,6 +463,50 @@ sellf_docker_deploy() {
 # there needs a matching block here, or a Docker install/update can pick up a
 # release that refuses to boot without it ever generating it.
 
+# Shop administrator (SELLF_ADMIN_EMAIL): one rule for every installer.
+# Prints the address in lower case; fails on anything else.
+sellf_normalize_admin_email() {
+    case "$1" in
+        *[[:space:][:cntrl:]]* | *[\"\'\$\`\\\#\;]* | *@*@* | *@.* | *.) return 1 ;;
+        ?*@?*.?*) printf '%s' "$1" | tr '[:upper:]' '[:lower:]' ;;
+        *) return 1 ;;
+    esac
+}
+
+# Validates and normalizes SELLF_ADMIN_EMAIL; with "true" asks for it first.
+# An empty value is accepted: see sellf_warn_admin_email.
+sellf_resolve_admin_email() {
+    local normalized
+    if [ "${1:-false}" = true ]; then
+        read -r -p "${MSG_SELLF_ADMIN_EMAIL_PROMPT:-Shop administrator email (Enter to skip)}: " SELLF_ADMIN_EMAIL || true
+    fi
+    [ -n "${SELLF_ADMIN_EMAIL:-}" ] || return 0
+    if ! normalized=$(sellf_normalize_admin_email "$SELLF_ADMIN_EMAIL"); then
+        echo "${MSG_SELLF_ADMIN_EMAIL_INVALID:-❌ Enter a full address, e.g. anna@shop.com}" >&2
+        return 1
+    fi
+    SELLF_ADMIN_EMAIL="$normalized"
+}
+
+sellf_warn_admin_email() {
+    echo "${MSG_SELLF_ADMIN_EMAIL_MISSING:-⚠️  No shop administrator email: the first account with a confirmed email becomes admin. Register right after installation or set SELLF_ADMIN_EMAIL.}"
+}
+
+# Writes SELLF_ADMIN_EMAIL into an env file once; an address already there stays.
+sellf_ensure_admin_email() {
+    local env_file="$1" current rest
+    current=$(grep '^SELLF_ADMIN_EMAIL=.' "$env_file" | head -1 | cut -d= -f2-)
+    if [ -n "$current" ]; then
+        # shellcheck disable=SC2059
+        printf "${MSG_SELLF_ADMIN_EMAIL_KEPT:-ℹ️  The administrator email is already configured and stays: %s}\n" "$current"
+    elif [ -n "${SELLF_ADMIN_EMAIL:-}" ]; then
+        rest=$(grep -v '^SELLF_ADMIN_EMAIL=' "$env_file" || true)
+        printf '%s\nSELLF_ADMIN_EMAIL=%s\n' "$rest" "$SELLF_ADMIN_EMAIL" > "$env_file"
+    else
+        sellf_warn_admin_email
+    fi
+}
+
 # sellf_ensure_required_secrets ENV_FILE — idempotently fills in every
 # required secret/flag that is missing from ENV_FILE. Never overwrites an
 # existing value (including an operator-set empty one or a legacy alias),

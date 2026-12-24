@@ -226,7 +226,7 @@ Digital products sales platform (Gumroad/EasyCart alternative). Sells one-time p
 - `docker` — Docker container built locally from the release artifact; uses `network_mode: host` so it can reach a local Supabase on `localhost`; re-deploying switches away from PM2 automatically
 
 **After installation:**
-- First registered user = admin
+- Admin = the account with the `--admin-email=` / `SELLF_ADMIN_EMAIL` address; without it, the first account with a confirmed email
 - Stripe webhooks: `https://DOMAIN/api/webhooks/stripe`
   - One-time products: `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`
   - Subscriptions (only if seller plans to sell recurring products): `customer.subscription.created/updated/deleted`, `customer.subscription.trial_will_end`, `invoice.payment_succeeded`, `invoice.payment_failed`

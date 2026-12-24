@@ -22,6 +22,9 @@
 #   STRIPE_SK / STRIPE_PK — sk_test_… / pk_test_… (prompts if absent)
 #   REPO_PATH          — Sellf repo checkout path. Default: pwd
 #
+# Shop administrator: --admin-email (or SELLF_ADMIN_EMAIL). That account becomes
+# admin; without it the first account with a confirmed email does.
+#
 # Output:
 #   Live URL printed at the end + path to .env.deploy.<project> with creds.
 
@@ -36,6 +39,7 @@ while [ $# -gt 0 ]; do
         --supabase-region) SUPABASE_REGION="$2"; shift 2 ;;
         --stripe-sk)       STRIPE_SK="$2"; shift 2 ;;
         --stripe-pk)       STRIPE_PK="$2"; shift 2 ;;
+        --admin-email)     SELLF_ADMIN_EMAIL="$2"; shift 2 ;;
         --repo-path)       REPO_PATH="$2"; shift 2 ;;
         -h|--help)
             sed -n '2,/^set -e/p' "$0" | sed 's/^# \?//; /^set -e/d'
@@ -45,6 +49,10 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/../../lib/i18n.sh"
+source "$SCRIPT_DIR/release-verify.sh"
+sellf_resolve_admin_email || exit 1
 PROJECT_NAME="${PROJECT_NAME:-sellf-$(date +%s)}"
 SUPABASE_REGION="${SUPABASE_REGION:-eu-central-1}"
 REPO_PATH="${REPO_PATH:-$(pwd)}"
@@ -85,6 +93,8 @@ if [ -z "$STRIPE_SK" ] || [ -z "$STRIPE_PK" ]; then
 fi
 case "$STRIPE_SK" in sk_test_*) ;; *) echo "❌ STRIPE_SK must start with sk_test_"; exit 1 ;; esac
 case "$STRIPE_PK" in pk_test_*) ;; *) echo "❌ STRIPE_PK must start with pk_test_"; exit 1 ;; esac
+if [ -z "$SELLF_ADMIN_EMAIL" ] && [ -t 0 ]; then sellf_resolve_admin_email true || exit 1; fi
+[ -n "$SELLF_ADMIN_EMAIL" ] || sellf_warn_admin_email
 
 # Supabase org
 if [ -z "$SUPABASE_ORG_ID" ]; then
@@ -150,7 +160,7 @@ echo "      url:     $SITE_URL"
 netlify link --id "$SITE_ID" > /dev/null
 
 # ---------- Step 5: Set env vars ----------
-echo "[5/9] Setting 11 environment variables…"
+echo "[5/9] Setting environment variables…"
 # Netlify uses env:set; values are visible by default — they're encrypted at rest.
 # Don't use --secret in non-production contexts; --secret requires --context production
 # and we're setting all-contexts (no flag).
@@ -169,6 +179,7 @@ set_env CHECKOUT_BINDING_SECRET       "$CHECKOUT_BINDING_SECRET"
 set_env TRUSTED_PROXY                 "true"
 set_env APP_ENCRYPTION_KEY            "$APP_ENCRYPTION_KEY"
 set_env LOGINWALL_SECRET              "$LOGINWALL_SECRET"
+[ -z "$SELLF_ADMIN_EMAIL" ] || set_env SELLF_ADMIN_EMAIL "$SELLF_ADMIN_EMAIL"
 
 # ---------- Step 6: First deploy ----------
 echo "[6/9] Building + deploying to Netlify (this takes ~1 minute)…"

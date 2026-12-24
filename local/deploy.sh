@@ -68,6 +68,8 @@ Domain Options:
 
 Modes:
   --supabase=MODE      Supabase mode for Sellf: cloud (default) | local
+  --admin-email=EMAIL  Sellf shop administrator (or SELLF_ADMIN_EMAIL); without it
+                       the first account with a confirmed email becomes admin
   --yes, -y            Skip all confirmations
   --dry-run            Show what would be executed without running
   --update             Update existing application (instead of installing)
@@ -144,6 +146,12 @@ if [ -z "$SCRIPT_PATH" ]; then
     echo ""
     show_deploy_help
     exit 1
+fi
+
+# Sellf: a bad administrator address stops here, before the first server call
+if [ "$SCRIPT_PATH" = "sellf" ]; then
+    source "$REPO_ROOT/apps/sellf/release-verify.sh"
+    sellf_resolve_admin_email || exit 1
 fi
 
 # SSH_ALIAS from --ssh or default
@@ -752,6 +760,11 @@ TURNSTILE_OFFERED=false
 SELLF_STRIPE_CONFIGURED=false
 
 if [ "$APP_NAME" = "sellf" ]; then
+    # Asked first: the local Supabase step below already changes the server
+    if [ -z "$SELLF_ADMIN_EMAIL" ] && [ "$YES_MODE" != true ]; then
+        sellf_resolve_admin_email true || exit 1
+    fi
+
     # 1. Collect Supabase configuration
     # Mode: cloud (default) = external Supabase.com
     #       local            = self-hosted Supabase on the same server
@@ -1000,6 +1013,11 @@ if [ "$APP_NAME" = "sellf" ]; then
     EXTRA_ENV="$EXTRA_ENV MSG_SELLF_SYSTEM_BINARY_MISSING=$(printf '%q' "$MSG_SELLF_SYSTEM_BINARY_MISSING")"
     # Pass update mode so install.sh can skip the single-instance guard on re-deploy
     [ "$UPDATE_MODE" = "true" ] && EXTRA_ENV="$EXTRA_ENV UPDATE_MODE='true'"
+
+    # Always passed, also empty, so install.sh does not ask again
+    EXTRA_ENV="$EXTRA_ENV SELLF_ADMIN_EMAIL='$SELLF_ADMIN_EMAIL'"
+    EXTRA_ENV="$EXTRA_ENV MSG_SELLF_ADMIN_EMAIL_MISSING=$(printf '%q' "$MSG_SELLF_ADMIN_EMAIL_MISSING")"
+    EXTRA_ENV="$EXTRA_ENV MSG_SELLF_ADMIN_EMAIL_KEPT=$(printf '%q' "$MSG_SELLF_ADMIN_EMAIL_KEPT")"
 
     # Supabase mode + keys
     EXTRA_ENV="$EXTRA_ENV SUPABASE_MODE='${SUPABASE_MODE:-cloud}'"

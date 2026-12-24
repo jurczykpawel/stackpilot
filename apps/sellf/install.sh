@@ -37,6 +37,9 @@
 #   STRIPE_SK              - Stripe Secret Key (optional, set via UI)
 #   STRIPE_WEBHOOK_SECRET  - Stripe Webhook Secret (optional)
 #   DOMAIN                 - Application domain
+#   SELLF_ADMIN_EMAIL      - Shop administrator (flag: --admin-email=). That account
+#                            becomes admin; without it the first account with a
+#                            confirmed email. A configured address is never replaced.
 
 set -e
 
@@ -88,6 +91,30 @@ fi
 
 PORT=${PORT:-3333}
 RUNTIME="${RUNTIME:-pm2}"
+
+# Shop administrator: checked (or asked for) before anything changes.
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --admin-email=*) SELLF_ADMIN_EMAIL="${1#*=}" ;;
+        --admin-email) SELLF_ADMIN_EMAIL="${2:-}"; shift ;;
+    esac
+    shift
+done
+ASK_ADMIN_EMAIL=false
+# deploy.sh passes the variable even when empty: it has already asked
+if [ -z "${SELLF_ADMIN_EMAIL+x}" ] && [ "${YES_MODE:-false}" != "true" ] && [ -t 0 ] \
+    && ! grep -q '^SELLF_ADMIN_EMAIL=.' "$INSTALL_DIR/admin-panel/.env.local" 2>/dev/null; then
+    ASK_ADMIN_EMAIL=true
+    [ -n "${MSG_SELLF_ADMIN_EMAIL_PROMPT:-}" ] || source "$(dirname "${BASH_SOURCE[0]}")/../../lib/i18n.sh" 2>/dev/null || true
+fi
+SELLF_RELEASE_LIB="${SELLF_RELEASE_LIB:-$(dirname "${BASH_SOURCE[0]}")/release-verify.sh}"
+if [ ! -f "$SELLF_RELEASE_LIB" ]; then
+    echo "❌ Release verification helpers not found: $SELLF_RELEASE_LIB"
+    echo "   Run the install through ./local/deploy.sh sellf"
+    exit 1
+fi
+source "$SELLF_RELEASE_LIB"
+sellf_resolve_admin_email "$ASK_ADMIN_EMAIL" || exit 1
 
 echo "--- 💰 Sellf Setup ---"
 echo ""
@@ -367,6 +394,7 @@ fi
 source "$SELLF_RELEASE_LIB"
 echo "🔐 Checking required secrets..."
 sellf_ensure_required_secrets "$ENV_FILE"
+sellf_ensure_admin_email "$ENV_FILE"
 
 if ! grep -q "^SELLF_PM2_MAX_MEMORY=" "$ENV_FILE" 2>/dev/null; then
     echo "⚙️  Setting PM2 memory limits..."
