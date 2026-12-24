@@ -760,8 +760,8 @@ TURNSTILE_OFFERED=false
 SELLF_STRIPE_CONFIGURED=false
 
 if [ "$APP_NAME" = "sellf" ]; then
-    # Asked first: the local Supabase step below already changes the server
-    if [ -z "$SELLF_ADMIN_EMAIL" ] && [ "$YES_MODE" != true ]; then
+    # Asked first: the local Supabase step below already changes the server (an update has its administrator)
+    if [ -z "$SELLF_ADMIN_EMAIL" ] && [ "$YES_MODE" != true ] && [ "$UPDATE_MODE" != true ]; then
         sellf_resolve_admin_email true || exit 1
     fi
 

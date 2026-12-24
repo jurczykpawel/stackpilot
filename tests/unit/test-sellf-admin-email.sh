@@ -101,6 +101,15 @@ test_install_yes_without_address_warns_and_continues() {
     assert_eq "" "$(admin_lines "$ENV_FILE")"
 }
 
+test_update_without_address_stays_quiet() {
+    # A running shop already has its administrator
+    printf 'A=1\n' > "$TEST_TMPDIR/env"
+    OUT=$(UPDATE_MODE=true bash -c 'source "$1"; sellf_ensure_admin_email "$2"' _ "$LIB" "$TEST_TMPDIR/env" 2>&1)
+    assert_eq "" "$OUT"
+    OUT=$(UPDATE_MODE=true SELLF_ADMIN_EMAIL=ania@sklep.pl bash -c 'source "$1"; sellf_ensure_admin_email "$2"' _ "$LIB" "$TEST_TMPDIR/env" 2>&1)
+    assert_eq "SELLF_ADMIN_EMAIL=ania@sklep.pl" "$(admin_lines "$TEST_TMPDIR/env")"
+}
+
 test_install_rejects_bad_address_before_touching_the_server() {
     SELLF_ADMIN_EMAIL=ania@sklep run_install
     assert_eq "1" "$RC"

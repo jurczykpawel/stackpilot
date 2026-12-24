@@ -502,7 +502,7 @@ sellf_ensure_admin_email() {
     elif [ -n "${SELLF_ADMIN_EMAIL:-}" ]; then
         rest=$(grep -v '^SELLF_ADMIN_EMAIL=' "$env_file" || true)
         printf '%s\nSELLF_ADMIN_EMAIL=%s\n' "$rest" "$SELLF_ADMIN_EMAIL" > "$env_file"
-    else
+    elif [ "${UPDATE_MODE:-false}" != true ]; then
         sellf_warn_admin_email
     fi
 }
