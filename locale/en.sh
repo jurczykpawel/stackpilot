@@ -1562,3 +1562,5 @@ MSG_SELLF_UPDATE_LOCKED="Another Sellf update is already running."
 MSG_SELLF_UPDATER_INVALID="Invalid min_updater_version"
 MSG_SELLF_UPDATER_MINIMUM="Release requires updater %s; update Stackpilot before retrying."
 MSG_SELLF_UPDATER_DOWNLOAD_FAILED="Could not download the signed updater requirement"
+
+MSG_N8N_SAVE_KEY="Save N8N_ENCRYPTION_KEY (Compose or .env) or the generated encryptionKey in /opt/stacks/n8n/data/config in Vaultwarden. Set it before restoring credentials.json. Only pass --key-saved after verifying the saved key to prune backups to seven. Without it all backups are kept."

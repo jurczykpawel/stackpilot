@@ -1561,3 +1561,5 @@ MSG_SELLF_UPDATE_LOCKED="Inna aktualizacja Sellf już trwa."
 MSG_SELLF_UPDATER_INVALID="Nieprawidłowe min_updater_version"
 MSG_SELLF_UPDATER_MINIMUM="Wydanie wymaga aktualizatora %s; zaktualizuj Stackpilot przed ponowieniem."
 MSG_SELLF_UPDATER_DOWNLOAD_FAILED="Nie udało się pobrać podpisanego wymagania aktualizatora"
+
+MSG_N8N_SAVE_KEY="Zapisz w Vaultwarden N8N_ENCRYPTION_KEY (Compose lub .env) albo wygenerowany encryptionKey z /opt/stacks/n8n/data/config. Ustaw go przed odtworzeniem credentials.json. Dopiero po sprawdzeniu zapisu dodaj --key-saved, aby zachować siedem kopii. Bez tej opcji zostają wszystkie."

@@ -247,9 +247,7 @@ sellf_node_ready || exit 1
 if [ "$RESTART_ONLY" = false ]; then
     echo ""
 
-    # Backup old configuration
-    cp "$ENV_FILE" "$INSTALL_DIR/.env.local.backup"
-    echo "   .env.local backup created"
+    rm -f "$INSTALL_DIR/.env.local.backup"
 
     # Extraction dir + a separate private dir for the downloaded release assets
     TEMP_DIR=$(mktemp -d)
@@ -403,7 +401,7 @@ if [ "$RESTART_ONLY" = false ]; then
     echo ""
     echo "📦 Updating files..."
 
-    # Remove old files (keep .env.local backup)
+    # Remove old files (keep .env.local)
     rm -rf "$INSTALL_DIR/admin-panel/.next"
     rm -rf "$INSTALL_DIR/admin-panel/public"
 
@@ -421,10 +419,6 @@ if [ "$RESTART_ONLY" = false ]; then
         rm -rf "$INSTALL_DIR/admin-panel/supabase"
         mv "$INSTALL_DIR/admin-panel/supabase.next" "$INSTALL_DIR/admin-panel/supabase"
     fi
-
-
-    # Restore .env.local
-    cp "$INSTALL_DIR/.env.local.backup" "$ENV_FILE"
 
     echo -e "${GREEN}✅ Files updated${NC}"
 else

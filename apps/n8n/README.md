@@ -35,7 +35,7 @@ Mikrus ships two built-in installers: `n8n_install` (SQLite) and `n8n_install_po
 | Port exposure | `-p PORT:5678` on all interfaces | `-p PORT:5678` on all interfaces | `127.0.0.1:PORT` + reverse proxy |
 | Provider | Mikrus only (calls `info.mikr.us`) | Mikrus only | any VPS (Hetzner, generic, Mikrus, …) |
 | Multi-instance | single global `~/.n8n` | single global `~/.n8n` + `~/.pg_n8n` | per-install in `/opt/stacks/n8n/` |
-| Backup | `/bin/n8n_backup` daily cron — `pg_dump`/`sqlite .backup` only; **encryption key in `~/.n8n/config` is NOT included** | same as left | logical: `n8n export:workflow` + `n8n export:credentials --encrypted` + `docker-compose.yaml` with `N8N_ENCRYPTION_KEY` → full restore possible on a fresh host |
+| Backup | `/bin/n8n_backup` daily cron — `pg_dump`/`sqlite .backup` only; **encryption key in `~/.n8n/config` is NOT included** | same as left | logical export of workflows, encrypted credentials and a settings template. Save the encryption key separately in Vaultwarden. |
 | Recovery | encryption key path undocumented; without it, exported credentials are useless | same as left | encryption key location + restore steps documented |
 | Min RAM | 1 GB (script's own check) | 2 GB (script's own check) | ~1.5 GB recommended for bundled (800M cap + 256M db + OS/Docker overhead); confirmed: 1 GB Mikrus OOMs under load |
 
@@ -162,3 +162,17 @@ A: Not with this installer — PostgreSQL is required. n8n's default is SQLite (
 
 **Q: How to migrate workflows from Make/Zapier?**
 A: Manually — n8n has different connectors. But most popular integrations (Slack, Google Sheets, Stripe) work similarly.
+
+### Logical backup and restore
+
+Run `apps/n8n/backup.sh` from the toolbox on the host. Save the effective
+`N8N_ENCRYPTION_KEY` from Compose or .env, or the generated `encryptionKey`
+from `/opt/stacks/n8n/data/config`, in your password manager. Verify the key
+before adding `--key-saved` to each run to keep seven archives. Otherwise all
+archives remain, including older ones that may contain passwords.
+
+On a fresh installation set the saved key before first startup. Recreate
+settings using `configuration.txt` as a checklist. Extract the archive privately,
+copy both JSON files into the n8n container and run `n8n import:credentials --input=/tmp/credentials.json`
+then `n8n import:workflow --input=/tmp/workflows.json` there. Protect the archive
+because workflows may contain literal secrets entered into nodes.

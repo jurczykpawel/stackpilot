@@ -55,6 +55,7 @@ finish_update() {
     case "$PHASE" in
         database)
             if rollback; then
+                rm -f "$RECOVERY/previous.env" || STATUS=1
                 release_images
                 echo "Immich is back on $OLD. Recovery files: $RECOVERY" >&2
             else
@@ -68,6 +69,8 @@ finish_update() {
             ;;
         preflight|complete) release_images ;;
     esac
+    if [ "$PHASE" != database ]; then rm -f "$RECOVERY/previous.env" || STATUS=1; fi
+    rm -f "$RECOVERY/next.env" || STATUS=1
     rmdir "$STATE.lock"
     exit "$STATUS"
 }

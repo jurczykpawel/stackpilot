@@ -5,13 +5,13 @@
 # CRITICAL: This backs up data regardless of where the DB is (SQLite/Postgres).
 # Author: Paweł (Lazy Engineer)
 
-set -e
+set -eo pipefail
+# shellcheck source=lib/i18n.sh
+source "${STACKPILOT_LIB:-$(dirname "$0")/../../lib}/i18n.sh"
+msg "$MSG_N8N_SAVE_KEY"
 
 STACK_DIR="/opt/stacks/n8n"
 BACKUP_DIR="/opt/stacks/n8n/backups"
-TIMESTAMP=$(date +"%Y-%m-%d_%H-%M")
-TARGET_DIR="$BACKUP_DIR/$TIMESTAMP"
-
 echo "--- 📦 n8n Logical Backup Start ---"
 
 if [ ! -d "$STACK_DIR" ]; then
@@ -21,9 +21,10 @@ fi
 
 cd "$STACK_DIR"
 
-# Ensure backup dir exists
-sudo mkdir -p "$TARGET_DIR"
-sudo chown 1000:1000 "$TARGET_DIR" # n8n user inside container is usually 1000
+sudo mkdir -p "$BACKUP_DIR"
+TARGET_DIR=$(sudo mktemp -d "$BACKUP_DIR/$(date +%Y-%m-%d_%H-%M-%S).XXXXXX")
+TIMESTAMP=${TARGET_DIR##*/}
+trap 'sudo rm -rf "$TARGET_DIR" "$TARGET_DIR.tar.gz"' EXIT
 
 echo "1. Exporting Workflows (JSON)..."
 # We run the export command INSIDE the container
@@ -39,24 +40,33 @@ sudo docker cp "$CONTAINER_ID:/tmp/workflows.json" "$TARGET_DIR/workflows.json"
 
 echo "2. Exporting Credentials (Encrypted)..."
 # Warning: These are encrypted with N8N_ENCRYPTION_KEY.
-# You CANNOT restore them without the key from docker-compose.yaml!
-sudo docker compose exec -T n8n n8n export:credentials --all --encrypted --output=/tmp/credentials.json
+# You CANNOT restore them without the key used by this instance!
+sudo docker compose exec -T n8n n8n export:credentials --all --output=/tmp/credentials.json
 sudo docker cp "$CONTAINER_ID:/tmp/credentials.json" "$TARGET_DIR/credentials.json"
 
-echo "3. Backing up Configuration (Keys)..."
-# We backup the compose file because it contains the N8N_ENCRYPTION_KEY
-sudo cp docker-compose.yaml "$TARGET_DIR/docker-compose.backup.yaml"
-if [ -f .env ]; then
-    sudo cp .env "$TARGET_DIR/.env.backup"
-fi
+# Keep only setting names, never values or comments.
+FILES=(docker-compose.yaml)
+if sudo test -f .env; then FILES+=(.env); fi
+sudo awk '{
+    sub(/^[[:space:]-]*/, "")
+    if (match($0, /^[A-Z_][A-Z_0-9]*[=:]/)) print substr($0,1,RLENGTH-1) "="
+}' "${FILES[@]}" | sort -u | sudo tee "$TARGET_DIR/configuration.txt" >/dev/null
 
-echo "4. Compressing..."
+echo "3. Compressing..."
 cd "$BACKUP_DIR"
-sudo tar -czf "n8n_backup_$TIMESTAMP.tar.gz" "$TIMESTAMP"
-sudo rm -rf "$TIMESTAMP"
+sudo install -m 600 /dev/null "$TARGET_DIR.tar.gz"
+sudo tar -czf "$TARGET_DIR.tar.gz" "$TIMESTAMP"
+sudo mv "$TARGET_DIR.tar.gz" "n8n_backup_$TIMESTAMP.tar.gz"
 
-# Retention (Keep last 7)
-ls -tp "n8n_backup_"* | grep -v '/$' | tail -n +8 | xargs -I {} rm -- {} 2>/dev/null || true
+if [ "${1:-}" = --key-saved ]; then
+    ARCHIVES=()
+    for FILE in n8n_backup_????-??-??_??-??*.tar.gz; do
+        if [ "$FILE" != "n8n_backup_$TIMESTAMP.tar.gz" ]; then ARCHIVES+=("$FILE"); fi
+    done
+    if (( ${#ARCHIVES[@]} > 6 )); then
+        sudo rm -f -- "${ARCHIVES[@]:0:${#ARCHIVES[@]}-6}"
+    fi
+fi
 
 echo "✅ Backup saved to: $BACKUP_DIR/n8n_backup_$TIMESTAMP.tar.gz"
 echo "👉 The server backup (./local/setup-backup.sh) includes $BACKUP_DIR."
