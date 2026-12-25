@@ -129,7 +129,7 @@ test('legacy update replaces the migration directory instead of merging it', () 
     fs.writeFileSync(path.join(dir, `release/supabase/migrations/${templates}.sql`), 'SELECT 1;');
     fs.writeFileSync(path.join(dir, 'install/admin-panel/supabase/migrations/20261110235901_release_2026_11_0_pricing.sql'), 'SELECT 1;');
     const script = read('apps/sellf/update.sh');
-    const block = script.slice(script.indexOf('    # Replace the migration directory'), script.indexOf('    # Restore .env.local'));
+    const block = script.slice(script.indexOf('    # Replace the migration directory'), script.indexOf('    echo -e', script.indexOf('    # Replace the migration directory')));
     assert.ok(block.length > 0, 'migration directory block missing');
     execFileSync('bash', ['-euc', block], { env: { ...process.env, TEMP_DIR: path.join(dir, 'release'), INSTALL_DIR: path.join(dir, 'install') } });
     assert.deepEqual(fs.readdirSync(path.join(dir, 'install/admin-panel/supabase/migrations')), [`${templates}.sql`]);
