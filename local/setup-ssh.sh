@@ -8,14 +8,29 @@
 #   bash local/setup-ssh.sh
 #   bash <(curl -s https://raw.githubusercontent.com/jurczykpawel/stackpilot/main/local/setup-ssh.sh)
 
-# Load i18n (standalone — no lib sourced)
-_SSHC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$_SSHC_DIR/../lib/i18n.sh"
+# Parse the entire script before switching piped stdin to the terminal.
+{
 GREEN="${GREEN:-\033[0;32m}"
 BLUE="${BLUE:-\033[0;34m}"
 YELLOW="${YELLOW:-\033[1;33m}"
 RED="${RED:-\033[0;31m}"
 NC="${NC:-\033[0m}"
+
+if [ -z "${BASH_SOURCE[0]:-}" ]; then
+    exec </dev/tty || exit 1
+fi
+_SSHC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-/dev/stdin}")" && pwd)"
+if [ -f "$_SSHC_DIR/../lib/i18n.sh" ]; then
+    source "$_SSHC_DIR/../lib/i18n.sh" || exit 1
+else
+    REPO_ROOT=$(mktemp -d) || exit 1
+    trap 'rm -rf "$REPO_ROOT"' EXIT
+    mkdir "$REPO_ROOT/lib" "$REPO_ROOT/locale" || exit 1
+    for FILE in lib/i18n.sh locale/en.sh locale/pl.sh; do
+        curl -fsSL "https://raw.githubusercontent.com/jurczykpawel/stackpilot/main/$FILE" > "$REPO_ROOT/$FILE" || exit 1
+    done
+    source "$REPO_ROOT/lib/i18n.sh" || exit 1
+fi
 
 # This script only runs on the local machine (configures SSH TO the server)
 if [ -f /opt/stackpilot/.server-marker ]; then
@@ -110,3 +125,5 @@ msg "$MSG_SSHC_DONE"
 echo ""
 msg "$MSG_SSHC_CONNECT" "$ALIAS"
 echo ""
+
+}

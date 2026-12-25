@@ -436,7 +436,7 @@ MSG_DOM_OPT_CADDY_REQ="   No third-party service needed"
 MSG_DOM_OPT_LOCAL="3) Local only (SSH tunnel)"
 MSG_DOM_OPT_LOCAL_DESC="   Access via: ssh -L %s:localhost:%s %s"
 MSG_DOM_OPT_LOCAL_REQ="   No domain, ideal for admin panels"
-MSG_DOM_CHOOSE="Choose option [1-3]: "
+MSG_DOM_CHOOSE="Choose option [1-%s]: "
 MSG_DOM_SELECTED_LOCAL="${GREEN}Selected: local only (SSH tunnel)${NC}"
 MSG_DOM_INVALID_CHOICE="${RED}Invalid choice${NC}"
 

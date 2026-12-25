@@ -435,7 +435,7 @@ MSG_DOM_OPT_CADDY_REQ="   Nie wymaga usług zewnętrznych"
 MSG_DOM_OPT_LOCAL="3) Tylko lokalnie (tunel SSH)"
 MSG_DOM_OPT_LOCAL_DESC="   Dostęp przez: ssh -L %s:localhost:%s %s"
 MSG_DOM_OPT_LOCAL_REQ="   Bez domeny, idealne dla paneli admina"
-MSG_DOM_CHOOSE="Wybierz opcję [1-3]: "
+MSG_DOM_CHOOSE="Wybierz opcję [1-%s]: "
 MSG_DOM_SELECTED_LOCAL="${GREEN}Wybrano: tylko lokalnie (tunel SSH)${NC}"
 MSG_DOM_INVALID_CHOICE="${RED}Nieprawidłowy wybór${NC}"
 

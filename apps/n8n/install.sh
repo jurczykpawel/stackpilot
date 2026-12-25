@@ -59,7 +59,7 @@ if [ -n "$DOMAIN" ] && [ "$DOMAIN" != "-" ]; then
     echo "✅ Domain: $DOMAIN"
     WEBHOOK_URL="https://$DOMAIN/"
 elif [ "$DOMAIN" = "-" ]; then
-    echo "✅ Domain: automatic (Caddy) — WEBHOOK_URL will be updated"
+    echo "✅ Domain: automatic (Cytrus) — WEBHOOK_URL will be updated"
     WEBHOOK_URL=""
 else
     echo "⚠️  No domain - webhooks will require manual configuration"
@@ -81,6 +81,7 @@ sudo chown -R 1000:1000 "$STACK_DIR/data"
 # - Timezone set to Europe/Warsaw
 # - Execution logs pruning (keep DB small)
 
+N8N_HOST=${DOMAIN%-}
 cat <<EOF | sudo tee docker-compose.yaml > /dev/null
 
 services:
@@ -90,7 +91,7 @@ services:
     ports:
       - "${BIND_ADDR}$PORT:5678"
     environment:
-      - N8N_HOST=${DOMAIN:-localhost}
+      - N8N_HOST=${N8N_HOST:-localhost}
       - N8N_PORT=5678
       - N8N_PROTOCOL=https
       - WEBHOOK_URL=${WEBHOOK_URL:-}
@@ -176,7 +177,7 @@ else
 fi
 
 # Caddy/HTTPS - configure reverse proxy if domain is set
-if [ -n "$DOMAIN" ]; then
+if [ -n "$DOMAIN" ] && [ "${DOMAIN_TYPE:-}" != cytrus ]; then
     echo "--- Configuring HTTPS via Caddy ---"
     if command -v sp-expose &> /dev/null; then
         sudo sp-expose "$DOMAIN" "$PORT"
