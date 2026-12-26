@@ -49,7 +49,8 @@ esac
 STUB
 echo 'echo "$*" >> "$TRACE"' > "$TMP/scp"
 chmod +x "$TMP/ssh" "$TMP/scp"
-run_update() { bash local/update-all.sh --ssh=fixture "$@" > "$TMP/out"; }
+# A suite started with "&" inherits an ignored SIGINT, which bash cannot trap again.
+run_update() { perl -e '$SIG{INT}="DEFAULT"; exec @ARGV' bash local/update-all.sh --ssh=fixture "$@" > "$TMP/out"; }
 ERRORS=0
 for MODE in mixed slow; do
     export MODE
