@@ -1567,3 +1567,5 @@ MSG_N8N_SAVE_KEY="Save N8N_ENCRYPTION_KEY (Compose or .env) or the generated enc
 MSG_ASH_AGENT_READY_PROFILE="Unknown --agent-ready profile. Choose commercial, nonprofit or personal."
 MSG_ASH_AGENT_READY_HEADER="Adding missing agent files (%s)"
 MSG_ASH_AGENT_READY_REMINDER="Review llms.txt and sitemap.xml. Add canonical links and JSON-LD to your HTML."
+MSG_DOM_CFLOCK_FAILED="Cloudflare check failed. Restoring previous configuration."
+MSG_DOM_CFLOCK_FETCH="Cannot refresh Cloudflare ranges. Configuration unchanged."

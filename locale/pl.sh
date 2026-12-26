@@ -1566,3 +1566,5 @@ MSG_N8N_SAVE_KEY="Zapisz w Vaultwarden N8N_ENCRYPTION_KEY (Compose lub .env) alb
 MSG_ASH_AGENT_READY_PROFILE="Nieznany profil --agent-ready. Wybierz commercial, nonprofit lub personal."
 MSG_ASH_AGENT_READY_HEADER="Dodaję brakujące pliki dla agentów (%s)"
 MSG_ASH_AGENT_READY_REMINDER="Sprawdź llms.txt i sitemap.xml. Dodaj linki kanoniczne i JSON-LD do HTML."
+MSG_DOM_CFLOCK_FAILED="Test Cloudflare nie powiódł się. Przywracam poprzednią konfigurację."
+MSG_DOM_CFLOCK_FETCH="Nie udało się odświeżyć zakresów Cloudflare. Konfiguracja pozostaje bez zmian."

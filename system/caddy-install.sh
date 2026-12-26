@@ -110,6 +110,13 @@ if sudo test -f "$CADDYFILE"; then
     fi
 fi
 
+# bash -s installs use the toolbox synced by ensure_toolbox.
+REFRESH=/opt/stackpilot/system/cf-ranges-refresh.sh
+if [ -n "${BASH_SOURCE[0]}" ]; then REFRESH="$_CADDY_DIR/cf-ranges-refresh.sh"; fi
+if [ -f "$REFRESH" ]; then
+    sudo install -m 755 "$REFRESH" /usr/local/bin/sp-cf-ranges
+fi
+
 # Creating a lazy wrapper script to add domains easily
 cat <<'EOF' | sudo tee /usr/local/bin/sp-expose > /dev/null
 #!/bin/bash
@@ -131,9 +138,8 @@ cat <<'EOF' | sudo tee /usr/local/bin/sp-expose > /dev/null
 #   sp-expose app.example.pl 5678 proxy --cloudflare      # behind Cloudflare
 #   sp-expose t.example.pl 8084 proxy --cloudflare-tls    # behind Cloudflare, HTTPS origin
 
-DOMAIN=$1
-PORT_OR_PATH=$2
-MODE="${3:-proxy}"
+CF_LOCK=false
+ARGS=()
 CLOUDFLARE=false
 BEHIND_CLOUDFLARE=false
 CONF_D="/etc/caddy/conf.d"
@@ -143,8 +149,14 @@ for arg in "$@"; do
     case "$arg" in
         --cloudflare) CLOUDFLARE=true; BEHIND_CLOUDFLARE=true ;;
         --cloudflare-tls) BEHIND_CLOUDFLARE=true ;;
+        --cf-lock) CF_LOCK=true ;;
+        *) ARGS+=("$arg") ;;
     esac
 done
+if "$CF_LOCK"; then set -- "${ARGS[@]}"; fi
+DOMAIN=$1
+PORT_OR_PATH=$2
+MODE="${3:-proxy}"
 # If mode got a flag, reset to default
 case "$MODE" in --*) MODE="proxy" ;; esac
 
@@ -156,6 +168,7 @@ if [ -z "$DOMAIN" ] || [ -z "$PORT_OR_PATH" ]; then
     echo "  static - file_server from PATH"
     echo ""
     echo "Flags:"
+    echo "  --cf-lock        - restrict proxy to Cloudflare and forward visitor IP"
     echo "  --cloudflare     - HTTP-only mode (Cloudflare Flexible SSL)"
     echo "  --cloudflare-tls - HTTPS site behind the Cloudflare proxy (SSL mode Full)"
     echo ""
@@ -204,6 +217,11 @@ TARGET_FILE="$CONF_D/$PRIMARY.caddy"
 if [ -d "$CONF_D" ] && grep -hE "^[[:space:]]*([^{}#]*[[:space:],])?(https?://)?${DOMAIN}([[:space:],{/]|$)" "$CONF_D"/*.caddy 2>/dev/null | grep -q '{[[:space:]]*$'; then
     echo "⚠️  Domain $DOMAIN already configured in $CONF_D/. Please edit manually."
     exit 1
+fi
+
+if "$CF_LOCK"; then
+    [ "$MODE" = proxy ] || exit 1
+    exec sudo /usr/local/bin/sp-cf-ranges "$DOMAIN" "$PORT_OR_PATH" "$CLOUDFLARE"
 fi
 
 if [ "$MODE" = "php" ]; then
