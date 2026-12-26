@@ -29,4 +29,15 @@ test_external_mode_names_the_external_database() {
     assert_contains "$out" "external PostgreSQL" "external mode banner"
 }
 
+test_backup_key_notice() {
+    cd "$TEST_TMPDIR"
+    TARGET_DIR=$PWD
+    sudo() { "$@"; }
+    echo 'N8N_ENCRYPTION_KEY=fixture' > docker-compose.yaml
+    TOOLBOX_LANG=en source "$REPO_ROOT/lib/i18n.sh"
+    eval "$(sed -n '/^FILES=/,/configuration.txt/p' "$REPO_ROOT/apps/n8n/backup.sh")"
+    assert_contains "$(cat configuration.txt)" "password manager" "key recovery instructions"
+    assert_not_contains "$(cat configuration.txt)" fixture "key excluded"
+}
+
 run_tests "$0"

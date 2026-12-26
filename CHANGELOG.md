@@ -2,6 +2,12 @@
 
 User-facing changes to StackPilot. Entries are dated; the project follows the `main` branch.
 
+## 2026-12-26
+
+### Changed
+
+- **n8n logical backups** now omit the encryption key. Save and verify it off-server before relying on new exports. Existing cron jobs keep every archive and can fill the disk. After verifying the key, add `--key-saved` to keep the latest seven archives.
+
 ## 2026-12-15
 
 ### Changed

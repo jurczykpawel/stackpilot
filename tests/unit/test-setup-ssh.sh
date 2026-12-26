@@ -104,4 +104,21 @@ test_server_marker_blocks_script() {
     fi
 }
 
+test_alias_retry_and_exit() {
+    local script="$REPO_ROOT/local/setup-ssh.sh" HOME="$TEST_TMPDIR" ALIAS=vps
+    mkdir -p "$HOME/.ssh"
+    echo '  Host other VPS' > "$HOME/.ssh/config"
+    ( eval "$(sed -n '/^CONFIG_FILE=/,$p' "$script" | sed '$d')"; exit 42 ) <<<newhost
+    assert_eq 0 "$?" "explicit exit after setup"
+    assert_true grep -q '^Host newhost$' "$HOME/.ssh/config" "replacement alias"
+}
+
+test_windows_retry() {
+    command -v pwsh >/dev/null || { skip_test "no pwsh"; return; }
+    echo 'Host other VPS' > "$TEST_TMPDIR/config"
+    sed -n '/^\$configContent =/,/Dodano konfiguracje/p' "$REPO_ROOT/local/setup-ssh.ps1" | sed '/^\$entry =/,$d' > "$TEST_TMPDIR/retry.ps1"
+    (cd "$TEST_TMPDIR" && pwsh -NoProfile -Command '$configFile="config"; $Alias="vps"; function Read-Host { "newhost" }; . ./retry.ps1; if ($Alias -ne "newhost") {exit 1}')
+    assert_eq 0 "$?" "Windows replacement alias"
+}
+
 run_tests "$0"

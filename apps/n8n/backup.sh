@@ -47,7 +47,7 @@ sudo docker cp "$CONTAINER_ID:/tmp/credentials.json" "$TARGET_DIR/credentials.js
 # Keep only setting names, never values or comments.
 FILES=(docker-compose.yaml)
 if sudo test -f .env; then FILES+=(.env); fi
-sudo awk '{
+sudo awk -v notice="$MSG_N8N_KEY_NOTICE" 'BEGIN { print "# " notice } {
     sub(/^[[:space:]-]*/, "")
     if (match($0, /^[A-Z_][A-Z_0-9]*[=:]/)) print substr($0,1,RLENGTH-1) "="
 }' "${FILES[@]}" | sort -u | sudo tee "$TARGET_DIR/configuration.txt" >/dev/null

@@ -130,10 +130,11 @@ if (-not (Test-Path $configFile)) {
 }
 
 $configContent = Get-Content $configFile -Raw -ErrorAction SilentlyContinue
-if ($configContent -and $configContent -match "Host\s+$Alias(\s|$)") {
-    Write-Host "Alias '$Alias' juz istnieje w pliku config. Pomijam dodawanie." -ForegroundColor Yellow
-} else {
-    $entry = @"
+while ($configContent -match ("(?m)^[ \t]*Host[ \t]+(?:[^#\s]+[ \t]+)*" + [regex]::Escape($Alias) + "(?=\s|$)")) {
+    $Alias = Read-Host "Alias '$Alias' juz istnieje. Podaj inny alias"
+    if ([string]::IsNullOrWhiteSpace($Alias)) { $Alias = "vps" }
+}
+$entry = @"
 
 Host $Alias
     HostName $Host_
@@ -142,9 +143,8 @@ Host $Alias
     IdentityFile $keyPath
     ServerAliveInterval 60
 "@
-    Add-Content -Path $configFile -Value $entry
-    Write-Host "Dodano konfiguracje do $configFile" -ForegroundColor Green
-}
+Add-Content -Path $configFile -Value $entry
+Write-Host "Dodano konfiguracje do $configFile" -ForegroundColor Green
 
 Write-Host ""
 Write-Host "=================================================" -ForegroundColor Blue

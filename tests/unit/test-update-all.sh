@@ -15,7 +15,17 @@ fi
 echo "$*" >> "$TRACE"
 case "$*" in
     -G*) echo "hostname fixture.invalid" ;;
-    *"for DIR in"*) printf 'compose custom\ncompose umami\ncompose last\npm2 demo /srv/demo\n' ;;
+    *"for DIR in"*) mkdir -p "$TMP/stacks"/{dormant,custom,umami,last}
+        touch "$TMP/stacks"/{dormant,custom,umami,last}/compose.yaml
+        sudo() {
+            [[ $* == "docker ps -q --filter status=running --filter label=com.docker.compose.project.working_dir=$TMP/stacks/"* ]] || exit 1
+            if [[ $* != */dormant ]]; then echo id; fi
+        }
+        # Preserve the fixture order for the stop-on-failure assertion.
+        DISCOVER=$(sed -e '/^if .*var.*www/,$d' -e 's@/opt/stacks/[*]@"$TMP/stacks"/{custom,dormant,umami,last}@' <<< "$SCRIPT")
+        eval "$DISCOVER"
+        echo 'pm2 demo /srv/demo' ;;
+    *'compose pull'*) if [[ $MODE == interrupt ]]; then kill -INT "$PPID"; fi ;;
     *'compose images'*) echo sha256:old ;;
     *'docker inspect'*)
         sudo() { "$@"; }
@@ -46,6 +56,16 @@ for MODE in mixed slow; do
     run_update --yes --only=custom || { echo "FAIL $MODE"; ERRORS=1; }
 done
 unset MODE
+run_update --yes
+if ! grep -q 'dormant.*stopped' "$TMP/out" || grep -q '/dormant' "$TRACE"; then echo FAIL-stopped; ERRORS=1; fi
+run_update --yes --only=dormant
+grep -q '/dormant.*compose pull' "$TRACE" || ERRORS=1
+: > "$TRACE"
+if run_update --yes --only=custom,typo || grep -q 'compose pull' "$TRACE"; then echo FAIL-unknown; ERRORS=1; fi
+if MODE=interrupt run_update --yes --only=custom || ! grep -Rq 'Interrupted.*custom' "$HOME/.local/state"; then echo FAIL-int; ERRORS=1; fi
+for LANG_FILE in locale/{en,pl}.sh; do
+    [ "$(grep -c '^MSG_UA_DONE=' "$LANG_FILE")" = 1 ] || { echo FAIL-locale; ERRORS=1; }
+done
 [ "$(awk '{sum+=$1} END {print sum}' "$TMP/waits")" = 128 ]
 if MODE=stopped run_update --yes --only=custom; then exit 1; fi
 : > "$TRACE"
