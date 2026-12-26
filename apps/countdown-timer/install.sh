@@ -229,6 +229,8 @@ build_cf_snippet() {
     respond @notcf "Forbidden" 403
 }
 SNIPEOF
+    # Name used by earlier installs; Caddy rejects a snippet defined twice.
+    rm -f /etc/caddy/conf.d/_cf-only-snippet.caddy
     # Also write the CIDR list for PHP RateLimiter (CloudflareIps validates
     # REMOTE_ADDR before trusting CF-Connecting-IP).
     {

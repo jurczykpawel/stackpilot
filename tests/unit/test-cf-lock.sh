@@ -68,10 +68,16 @@ test ! -e "$D/timeout.test.caddy"
 test "$(grep -c ^probe "$T/events")" = 18
 test "$(grep -c '^sleep 5$' "$T/events")" = 17
 FAILED=0
-mv "$S" "$D/_cf-only-snippet.caddy"
-sp-cf-ranges
-test ! -e "$D/_cf-only-snippet.caddy"
-test -s "$S"
+JOB="$T/etc/cron.weekly/cf-ip-refresh"
+for STATE in moved recreated; do
+    if [ $STATE = moved ]; then mv "$S" "$D/_cf-only-snippet.caddy"; else cp "$S" "$D/_cf-only-snippet.caddy"; fi
+    echo "cat > $D/_cf-only-snippet.caddy" > "$JOB"
+    sp-cf-ranges
+    test ! -e "$D/_cf-only-snippet.caddy"
+    test -s "$S"
+    grep -q '/00-cf-only.caddy$' "$JOB"
+done
+rm "$JOB"
 fail() { echo "FAIL $1"; FAILED=1; }
 MOCK_STATUS=mixed V6=2001:db8:2::/48 sp-cf-ranges 2>"$T/errors" || fail mixed
 grep -q '2001:db8:2::/48' "$S" || fail refresh

@@ -1569,6 +1569,7 @@ MSG_ASH_AGENT_READY_HEADER="Adding missing agent files (%s)"
 MSG_ASH_AGENT_READY_REMINDER="Review llms.txt and sitemap.xml. Add canonical links and JSON-LD to your HTML."
 MSG_DOM_CFLOCK_FAILED="Cloudflare check failed. Restoring previous configuration."
 MSG_DOM_CFLOCK_FETCH="Cannot refresh Cloudflare ranges. Configuration unchanged."
+MSG_DOM_CFLOCK_WARNING="Site check failed, new Cloudflare ranges kept:"
 
 MSG_UA_USAGE='Usage: update-all.sh [--ssh=ALIAS] [--only=a,b] [--skip=c,d] [--yes]'
 MSG_UA_LOG='Local log: %s'

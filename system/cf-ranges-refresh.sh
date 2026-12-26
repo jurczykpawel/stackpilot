@@ -10,7 +10,7 @@ TMP=$(mktemp -d "$D/.refresh.XXXXXX")
 PENDING=
 cleanup() {
     trap '' INT TERM HUP
-    if [ -n "$PENDING" ]; then rollback "$PENDING"; fi
+    if [ -n "$PENDING" ]; then rollback "$PENDING" || true; fi
     rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -74,9 +74,18 @@ check_site() {
     return 1
 }
 
-# Avoid duplicate snippet definitions on upgrades.
+# Older countdown-timer installs use another file name. Caddy rejects a snippet defined twice,
+# so the file moves together with the weekly job and the helper that refer to it.
 LEGACY="$D/_cf-only-snippet.caddy"
-if [ -f "$LEGACY" ] && [ ! -e "$D/$SNIP" ]; then mv "$LEGACY" "$D/$SNIP"; fi
+for FILE in /etc/cron.weekly/cf-ip-refresh /usr/local/bin/sp-cf-lock; do
+    if grep -qs _cf-only-snippet.caddy "$FILE"; then
+        sed "s/_cf-only-snippet[.]caddy/$SNIP/g" "$FILE" > "$TMP/tool"
+        cat "$TMP/tool" > "$FILE"
+    fi
+done
+if [ -f "$LEGACY" ]; then
+    if [ -e "$D/$SNIP" ]; then rm -f "$LEGACY"; else mv "$LEGACY" "$D/$SNIP"; fi
+fi
 
 if [ $# = 0 ] || [ ! -s "$D/$SNIP" ]; then
     if ! V4=$(fetch 4) || ! V6=$(fetch 6); then
@@ -96,7 +105,7 @@ CONFIG
             [ -n "$DOMAIN" ] || continue
             if ! check_site "$DOMAIN" weekly; then
                 [ "$CODE" != 403 ] || exit 1
-                msg "${MSG_DOM_CFLOCK_WARNING:-Cloudflare check failed} $DOMAIN (HTTP $CODE)" >&2
+                msg "${MSG_DOM_CFLOCK_WARNING:-Site check failed, new Cloudflare ranges kept:} $DOMAIN (HTTP $CODE)"
             fi
         done
         PENDING=
