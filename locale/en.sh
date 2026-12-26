@@ -1562,3 +1562,7 @@ MSG_SELLF_UPDATE_LOCKED="Another Sellf update is already running."
 MSG_SELLF_UPDATER_INVALID="Invalid min_updater_version"
 MSG_SELLF_UPDATER_MINIMUM="Release requires updater %s; update Stackpilot before retrying."
 MSG_SELLF_UPDATER_DOWNLOAD_FAILED="Could not download the signed updater requirement"
+
+MSG_ASH_AGENT_READY_PROFILE="Unknown --agent-ready profile. Choose commercial, nonprofit or personal."
+MSG_ASH_AGENT_READY_HEADER="Adding missing agent files (%s)"
+MSG_ASH_AGENT_READY_REMINDER="Review llms.txt and sitemap.xml. Add canonical links and JSON-LD to your HTML."

@@ -1561,3 +1561,7 @@ MSG_SELLF_UPDATE_LOCKED="Inna aktualizacja Sellf już trwa."
 MSG_SELLF_UPDATER_INVALID="Nieprawidłowe min_updater_version"
 MSG_SELLF_UPDATER_MINIMUM="Wydanie wymaga aktualizatora %s; zaktualizuj Stackpilot przed ponowieniem."
 MSG_SELLF_UPDATER_DOWNLOAD_FAILED="Nie udało się pobrać podpisanego wymagania aktualizatora"
+
+MSG_ASH_AGENT_READY_PROFILE="Nieznany profil --agent-ready. Wybierz commercial, nonprofit lub personal."
+MSG_ASH_AGENT_READY_HEADER="Dodaję brakujące pliki dla agentów (%s)"
+MSG_ASH_AGENT_READY_REMINDER="Sprawdź llms.txt i sitemap.xml. Dodaj linki kanoniczne i JSON-LD do HTML."

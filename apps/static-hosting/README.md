@@ -161,3 +161,21 @@ Caddy auto-issues Let's Encrypt certificates. DNS must point to the server befor
 ```bash
 ssh vps "sudo journalctl -u caddy -n 50"
 ```
+
+## Agent-ready
+
+```bash
+./local/add-static-hosting.sh example.org vps ./dist --agent-ready
+./local/add-static-hosting.sh example.org --agent-ready=nonprofit
+```
+
+With the flag, StackPilot fills in missing `robots.txt`, `sitemap.xml`, `llms.txt`
+and `.well-known/ai-agent.json` on the server. Your build stays unchanged.
+Commercial (default for the bare flag) and personal request no AI training
+and disallow selected bots. Nonprofit allows training. All allow search and AI input.
+
+Uploaded files take precedence. With the flag, server copies missing from the
+build survive sync. Switching profiles leaves existing files intact. Review
+the policy, expand the homepage sitemap and customize the description and links.
+Keep the flag on future uploads or include these files in your build, since
+ordinary uploads delete server-only files.
