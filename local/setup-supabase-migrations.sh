@@ -156,27 +156,30 @@ fi
 run_sql() {
     local SQL="$1"
 
-    RESPONSE=$(curl -s -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+    local RESPONSE STATUS BODY
+    RESPONSE=$(curl -sS -w '\n%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
         -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
         -H "Content-Type: application/json" \
-        --data "{\"query\": $(echo "$SQL" | jq -Rs .)}")
-
-    # Check for errors
-    if echo "$RESPONSE" | grep -q '"error"'; then
-        ERROR=$(echo "$RESPONSE" | grep -o '"message":"[^"]*"' | cut -d'"' -f4)
-        echo -e "${RED}❌ SQL Error: $ERROR${NC}" >&2
+        --data "{\"query\": $(echo "$SQL" | jq -Rs .)}") || {
+        echo "Supabase SQL request failed" >&2
+        return 1
+    }
+    STATUS=${RESPONSE##*$'\n'}
+    BODY=${RESPONSE%$'\n'*}
+    # Successful Management API queries return an array of rows (DDL returns []).
+    if [[ ! $STATUS =~ ^2[0-9][0-9]$ ]] ||
+        ! jq -es 'length == 1 and (.[0] | type == "array" and all(type == "object" and (has("error") or has("message") | not)))' <<< "$BODY" >/dev/null 2>&1; then
+        echo "Supabase SQL failed (HTTP $STATUS or invalid query response)" >&2
         return 1
     fi
-
-    echo "$RESPONSE"
+    printf '%s\n' "$BODY"
 }
 
 # Test connection
 echo ""
 echo "🔍 Checking database connection..."
 
-TEST_RESULT=$(run_sql "SELECT 1 as test" 2>&1)
-if [ $? -ne 0 ]; then
+if ! run_sql "SELECT 1 as test" >/dev/null; then
     echo -e "${RED}❌ Cannot connect to the database${NC}"
     echo "   Check if the token is valid"
     exit 1
@@ -266,11 +269,11 @@ echo "🔍 Checking database status..."
 APPLIED_MIGRATIONS=""
 
 # Check if supabase_migrations schema exists
-SCHEMA_CHECK=$(run_sql "SELECT EXISTS (SELECT FROM information_schema.schemata WHERE schema_name = 'supabase_migrations');" 2>/dev/null)
+SCHEMA_CHECK=$(run_sql "SELECT EXISTS (SELECT FROM information_schema.schemata WHERE schema_name = 'supabase_migrations');")
 
 if echo "$SCHEMA_CHECK" | grep -q "true"; then
     echo "   Supabase migrations table exists"
-    APPLIED_RESULT=$(run_sql "SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;" 2>/dev/null)
+    APPLIED_RESULT=$(run_sql "SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;")
     APPLIED_MIGRATIONS=$(echo "$APPLIED_RESULT" | grep -o '"version":"[^"]*"' | cut -d'"' -f4 | tr '\n' ' ')
 
     if [ -n "$APPLIED_MIGRATIONS" ]; then
@@ -320,10 +323,13 @@ for migration in $PENDING_MIGRATIONS; do
 
     SQL_CONTENT=$(cat "$TEMP_DIR/$migration")
 
-    if run_sql "$SQL_CONTENT" > /dev/null 2>&1; then
+    if run_sql "$SQL_CONTENT" > /dev/null; then
         # Record in Supabase CLI table
         NAME=$(echo "$migration" | sed 's/^[0-9]*_//' | sed 's/\.sql$//')
-        run_sql "INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('$VERSION', '$NAME');" > /dev/null 2>&1
+        run_sql "INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('$VERSION', '$NAME');" > /dev/null || {
+            echo "Failed to record migration $migration" >&2
+            exit 1
+        }
         echo -e "${GREEN}✅${NC}"
     else
         echo -e "${RED}❌${NC}"
