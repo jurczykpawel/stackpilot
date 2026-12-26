@@ -1211,7 +1211,7 @@ if [ -n "$INSTALLED_PORT" ]; then
 fi
 
 # Check if install.sh saved STACK_DIR (for multi-instance apps like WordPress)
-INSTALLED_STACK_DIR=$(server_exec "cat /tmp/app_stack_dir 2>/dev/null; rm -f /tmp/app_stack_dir" 2>/dev/null)
+INSTALLED_STACK_DIR=$(server_exec 'marker="${STACKPILOT_STACK_MARKER:-/tmp/app_stack_dir}"; cat "$marker" 2>/dev/null; rm -f "$marker"' 2>/dev/null)
 APP_STACK_DIR="${INSTALLED_STACK_DIR:-/opt/stacks/$APP_NAME}"
 
 DOMAIN_FAILED=false

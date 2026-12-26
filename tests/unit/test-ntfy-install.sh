@@ -15,6 +15,7 @@ source "$TESTS_DIR/test-runner.sh"
 
 setup() {
     TEST_TMPDIR=$(mktemp -d)
+    export STACKPILOT_STACK_MARKER="$TEST_TMPDIR/app_stack_dir"
     MOCK_BIN="$TEST_TMPDIR/bin"
     mkdir -p "$MOCK_BIN"
     printf '#!/bin/bash\n"$@"\n' > "$MOCK_BIN/sudo"
@@ -29,7 +30,6 @@ EOF
 }
 
 teardown() {
-    rm -f /tmp/app_stack_dir
     [ -n "$TEST_TMPDIR" ] && rm -rf "$TEST_TMPDIR"
 }
 
@@ -42,14 +42,14 @@ test_default_install_keeps_single_stack_and_upstream() {
     local content
     content=$(cat "$TEST_TMPDIR/stacks/ntfy/docker-compose.yaml")
     assert_contains "$content" "NTFY_UPSTREAM_BASE_URL=https://ntfy.sh" "default keeps the ntfy.sh upstream"
-    assert_eq "missing" "$(test -f /tmp/app_stack_dir && echo present || echo missing)" "default writes no stack-dir marker"
+    assert_eq "missing" "$(test -f "$STACKPILOT_STACK_MARKER" && echo present || echo missing)" "default writes no stack-dir marker"
 }
 
 test_instance_gets_own_stack_and_marker() {
     run_install "NTFY_INSTANCE=test" > /dev/null
     assert_eq "exists" "$(test -f "$TEST_TMPDIR/stacks/ntfy-test/docker-compose.yaml" && echo exists)" "instance stack dir"
     assert_eq "missing" "$(test -e "$TEST_TMPDIR/stacks/ntfy" && echo present || echo missing)" "default stack untouched"
-    assert_eq "$TEST_TMPDIR/stacks/ntfy-test" "$(cat /tmp/app_stack_dir)" "stack-dir marker for deploy.sh"
+    assert_eq "$TEST_TMPDIR/stacks/ntfy-test" "$(cat "$STACKPILOT_STACK_MARKER")" "stack-dir marker for deploy.sh"
 }
 
 test_upstream_none_drops_upstream() {
