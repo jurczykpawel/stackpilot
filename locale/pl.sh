@@ -1568,3 +1568,6 @@ MSG_SELLF_UPDATER_DOWNLOAD_FAILED="Nie udało się pobrać podpisanego wymagania
 MSG_SELLF_MIGRATION_FAILED="❌ Polecenie %s nie powiodło się, więc sklep nie został opublikowany."
 MSG_SELLF_COOLIFY_PREPARE="[9/11] Przygotowanie bazy i uruchomienie wdrożenia (budowanie trwa zwykle 5–10 minut)…"
 MSG_SELLF_COOLIFY_WEBHOOK="[10/11] Tworzenie webhooka Stripe i podmiana tymczasowego sekretu…"
+MSG_CFO_ZONE_OPT_IN="  --zone-settings  Zastosuj poniższe ustawienia do wszystkich hostów strefy (domyślnie wyłączone)"
+MSG_CFO_PREVIOUS="   Poprzednia wartość %s to %s"
+MSG_CFO_READ_FAILED="   Nie można odczytać %s. Pomijam ustawienie."

@@ -567,3 +567,9 @@ Host vps
     User root
     Port 22
 ```
+
+### Cloudflare optimization
+
+`./local/setup-cloudflare-optimize.sh shop.example.com --app=nextjs` changes cache rules for this hostname only.
+Add `--zone-settings` to apply SSL Full (which can downgrade Full Strict), Brotli, Always HTTPS, minimum TLS 1.2, Early Hints, HTTP/2 and HTTP/3 across **all hostnames** in the zone.
+The script prints each previous value before writing and skips settings it cannot read.

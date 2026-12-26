@@ -1569,3 +1569,6 @@ MSG_SELLF_UPDATER_DOWNLOAD_FAILED="Could not download the signed updater require
 MSG_SELLF_MIGRATION_FAILED="❌ The %s command failed, so the shop was not deployed."
 MSG_SELLF_COOLIFY_PREPARE="[9/11] Preparing database and triggering deploy (build typically takes 5–10 minutes)…"
 MSG_SELLF_COOLIFY_WEBHOOK="[10/11] Creating Stripe webhook + replacing placeholder…"
+MSG_CFO_ZONE_OPT_IN="  --zone-settings  Apply these settings to every hostname in the zone (off by default)"
+MSG_CFO_PREVIOUS="   %s previously had value %s"
+MSG_CFO_READ_FAILED="   Cannot read %s. Skipping this setting."
