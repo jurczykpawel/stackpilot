@@ -3,11 +3,18 @@
 set -eo pipefail
 D=/etc/caddy/conf.d
 MAIN=/etc/caddy/Caddyfile
-SNIP=_cf-only-snippet.caddy
+SNIP=00-cf-only.caddy
 msg() { printf '%s\n' "$1" >&2; }
 if [ -f /opt/stackpilot/lib/i18n.sh ]; then source /opt/stackpilot/lib/i18n.sh; fi
 TMP=$(mktemp -d "$D/.refresh.XXXXXX")
-trap 'rm -rf "$TMP"' EXIT
+PENDING=
+cleanup() {
+    trap '' INT TERM HUP
+    if [ -n "$PENDING" ]; then rollback "$PENDING"; fi
+    rm -rf "$TMP"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
 reload() { systemctl reload caddy || caddy reload --config "$MAIN" --adapter caddyfile; }
 
 publish() {
@@ -24,15 +31,15 @@ publish() {
     rm -rf "$TMP/conf.d"
     if [ -f "$D/$NAME" ]; then cp -p "$D/$NAME" "$TMP/old"; fi
     chmod 644 "$TMP/new"
+    PENDING=$NAME
     mv "$TMP/new" "$D/$NAME"
-    reload || rollback "$NAME"
+    reload
 }
 
 rollback() {
     if [ -f "$TMP/old" ]; then mv "$TMP/old" "$D/$1"; else rm -f "$D/$1"; fi
     msg "${MSG_DOM_CFLOCK_FAILED:-Cloudflare check failed. Restoring previous configuration.}"
     reload
-    exit 1
 }
 
 fetch() {
@@ -43,21 +50,33 @@ fetch() {
 
 check_site() {
     # Allow time for Caddy to obtain its certificate after reload.
-    local CODE ATTEMPT REMAINING TIMEOUT DEADLINE=$((SECONDS + 90))
+    local RESPONSE REDIRECT ATTEMPT REMAINING TIMEOUT DEADLINE=$((SECONDS + 90))
     for ((ATTEMPT=1; ATTEMPT<=18; ATTEMPT++)); do
         REMAINING=$((DEADLINE - SECONDS))
         (( REMAINING > 0 )) || break
         TIMEOUT=$((REMAINING < 15 ? REMAINING : 15))
-        CODE=$(curl -sS --max-time "$TIMEOUT" -o /dev/null -w '%{http_code}' "https://$1") || CODE=000
+        RESPONSE=$(curl -sS --max-time "$TIMEOUT" -o /dev/null -w '%{http_code} %{redirect_url}' "https://$1") || RESPONSE=000
+        CODE=${RESPONSE%% *}
+        REDIRECT=${RESPONSE#* }
         case "$CODE" in
-            [123][0-9][0-9]) return 0 ;;
+            [12][0-9][0-9]|401|404) return 0 ;;
+            3[0-9][0-9])
+                case "$REDIRECT" in
+                    "https://$1"|"https://$1/"|"https://$1:443/") return 1 ;;
+                esac
+                return 0 ;;
             403) return 1 ;;
         esac
+        [ "${2:-}" != weekly ] || return 1
         (( ATTEMPT < 18 && SECONDS + 5 < DEADLINE )) || break
         sleep 5
     done
     return 1
 }
+
+# Avoid duplicate snippet definitions on upgrades.
+LEGACY="$D/_cf-only-snippet.caddy"
+if [ -f "$LEGACY" ] && [ ! -e "$D/$SNIP" ]; then mv "$LEGACY" "$D/$SNIP"; fi
 
 if [ $# = 0 ] || [ ! -s "$D/$SNIP" ]; then
     if ! V4=$(fetch 4) || ! V6=$(fetch 6); then
@@ -74,10 +93,16 @@ CONFIG
     if [ $# = 0 ]; then
         for FILE in "$D"/*.caddy; do
             DOMAIN=$(sed -n 's/^# StackPilot cf-lock \([a-zA-Z0-9._-]*\)$/\1/p' "$FILE")
-            [ -z "$DOMAIN" ] || check_site "$DOMAIN" || rollback "$SNIP"
+            [ -n "$DOMAIN" ] || continue
+            if ! check_site "$DOMAIN" weekly; then
+                [ "$CODE" != 403 ] || exit 1
+                msg "${MSG_DOM_CFLOCK_WARNING:-Cloudflare check failed} $DOMAIN (HTTP $CODE)" >&2
+            fi
         done
+        PENDING=
         exit 0
     fi
+    PENDING=
     rm -f "$TMP/old"
 fi
 
@@ -102,4 +127,5 @@ $SITE {
 }
 CONFIG
 publish "$DOMAIN.caddy"
-check_site "$DOMAIN" || rollback "$DOMAIN.caddy"
+check_site "$DOMAIN"
+PENDING=

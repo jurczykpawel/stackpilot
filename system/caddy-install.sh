@@ -220,7 +220,10 @@ if [ -d "$CONF_D" ] && grep -hE "^[[:space:]]*([^{}#]*[[:space:],])?(https?://)?
 fi
 
 if "$CF_LOCK"; then
-    [ "$MODE" = proxy ] || exit 1
+    if [ "$MODE" != proxy ]; then
+        echo "--cf-lock requires proxy mode (received $MODE)" >&2
+        exit 1
+    fi
     exec sudo /usr/local/bin/sp-cf-ranges "$DOMAIN" "$PORT_OR_PATH" "$CLOUDFLARE"
 fi
 
