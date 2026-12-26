@@ -1,0 +1,7 @@
+# {{BRAND}}
+
+> {{DESCRIPTION}}
+
+## Links
+
+{{LINKS}}

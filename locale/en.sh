@@ -1564,3 +1564,6 @@ MSG_SELLF_UPDATER_MINIMUM="Release requires updater %s; update Stackpilot before
 MSG_SELLF_UPDATER_DOWNLOAD_FAILED="Could not download the signed updater requirement"
 
 MSG_N8N_SAVE_KEY="Save N8N_ENCRYPTION_KEY (Compose or .env) or the generated encryptionKey in /opt/stacks/n8n/data/config in Vaultwarden. Set it before restoring credentials.json. Only pass --key-saved after verifying the saved key to prune backups to seven. Without it all backups are kept."
+MSG_ASH_AGENT_READY_PROFILE="Unknown --agent-ready profile. Choose commercial, nonprofit or personal."
+MSG_ASH_AGENT_READY_HEADER="Adding missing agent files (%s)"
+MSG_ASH_AGENT_READY_REMINDER="Review llms.txt and sitemap.xml. Add canonical links and JSON-LD to your HTML."

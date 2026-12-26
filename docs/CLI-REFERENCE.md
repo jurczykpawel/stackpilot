@@ -372,6 +372,12 @@ DOMAIN_PUBLIC=static.example.com ./local/deploy.sh filebrowser \
 ./local/add-static-hosting.sh static.example.com vps
 ```
 
+### Static hosting discovery files
+
+`./local/add-static-hosting.sh DOMAIN [SSH_ALIAS] [LOCAL_DIR] [REMOTE_DIR] [--agent-ready[=commercial|nonprofit|personal]]`
+
+The bare flag selects commercial. See [profile and redeploy behavior](../apps/static-hosting/README.md#agent-ready).
+
 ### Typebot
 
 ```bash

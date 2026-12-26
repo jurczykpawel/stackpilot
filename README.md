@@ -459,6 +459,7 @@ Coolify is a full PaaS platform (like a self-hosted Heroku) with a web dashboard
 - [x] Provider plugin system (Mikrus auto-detected, extensible)
 - [x] Comprehensive test suite (unit, static, E2E)
 - [x] CI pipeline (GitHub Actions)
+- [x] Optional [agent discovery files](apps/static-hosting/README.md#agent-ready) with `add-static-hosting.sh --agent-ready`
 - [x] Static and PHP hosting support (`add-static-hosting.sh`, `add-php-hosting.sh`)
 - [x] One-command static deploy to Cloudflare Pages (`deploy-static-cf.sh`, see [docs](docs/cloudflare-pages-deploy.md))
 - [x] Path-level HTTP redirects (`add-redirect.sh`, `remove-redirect.sh`) with per-domain `conf.d/` layout

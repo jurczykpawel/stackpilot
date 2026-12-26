@@ -1563,3 +1563,6 @@ MSG_SELLF_UPDATER_MINIMUM="Wydanie wymaga aktualizatora %s; zaktualizuj Stackpil
 MSG_SELLF_UPDATER_DOWNLOAD_FAILED="Nie udało się pobrać podpisanego wymagania aktualizatora"
 
 MSG_N8N_SAVE_KEY="Zapisz w Vaultwarden N8N_ENCRYPTION_KEY (Compose lub .env) albo wygenerowany encryptionKey z /opt/stacks/n8n/data/config. Ustaw go przed odtworzeniem credentials.json. Dopiero po sprawdzeniu zapisu dodaj --key-saved, aby zachować siedem kopii. Bez tej opcji zostają wszystkie."
+MSG_ASH_AGENT_READY_PROFILE="Nieznany profil --agent-ready. Wybierz commercial, nonprofit lub personal."
+MSG_ASH_AGENT_READY_HEADER="Dodaję brakujące pliki dla agentów (%s)"
+MSG_ASH_AGENT_READY_REMINDER="Sprawdź llms.txt i sitemap.xml. Dodaj linki kanoniczne i JSON-LD do HTML."

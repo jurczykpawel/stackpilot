@@ -1,0 +1,6 @@
+{
+  "name": "{{NAME}}",
+  "url": "https://{{DOMAIN}}/",
+  "policy": "{{POLICY}}",
+  "robots": "https://{{DOMAIN}}/robots.txt"
+}

@@ -5,7 +5,7 @@
 # Author: Pawel (Lazy Engineer)
 #
 # Usage:
-#   ./local/add-static-hosting.sh DOMAIN [SSH_ALIAS] [LOCAL_DIR] [REMOTE_DIR]
+#   ./local/add-static-hosting.sh DOMAIN [SSH_ALIAS] [LOCAL_DIR] [REMOTE_DIR] [--agent-ready[=commercial|nonprofit|personal]]
 #
 # Examples:
 #   ./local/add-static-hosting.sh cdn.example.com
@@ -14,13 +14,24 @@
 
 set -e
 
+AGENT_PROFILE=""
+ARGS=()
+for ARG in "$@"; do
+    case "$ARG" in
+        --agent-ready) AGENT_PROFILE=commercial ;;
+        --agent-ready=*) AGENT_PROFILE=${ARG#*=}
+            AGENT_PROFILE=${AGENT_PROFILE:-invalid} ;;
+        *) ARGS+=("$ARG") ;;
+    esac
+done
+set -- "${ARGS[@]}"
 DOMAIN="$1"
 SSH_ALIAS="${2:-vps}"
 LOCAL_DIR="${3:-}"
 REMOTE_DIR="${4:-/var/www/$DOMAIN}"
 
 if [ -z "$DOMAIN" ]; then
-    echo "Usage: $0 DOMAIN [SSH_ALIAS] [LOCAL_DIR] [REMOTE_DIR]"
+    echo "Usage: $0 DOMAIN [SSH_ALIAS] [LOCAL_DIR] [REMOTE_DIR] [--agent-ready[=commercial|nonprofit|personal]]"
     echo ""
     echo "Examples:"
     echo "  $0 cdn.example.com vps                              # use existing files on server"
@@ -41,6 +52,20 @@ _ASH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -z "${TOOLBOX_LANG+x}" ]; then
     source "$_ASH_DIR/../lib/i18n.sh"
 fi
+
+AGENT_FILES=(robots.txt sitemap.xml llms.txt .well-known/ai-agent.json)
+PROTECT=()
+case "$AGENT_PROFILE" in
+    "") ;;
+    commercial|nonprofit|personal)
+        # Keep server customizations across --delete when absent from the build.
+        for FILE in "${AGENT_FILES[@]}"; do
+            if [ -n "$LOCAL_DIR" ] && [ ! -e "$LOCAL_DIR/$FILE" ]; then
+                PROTECT+=("--exclude=/$FILE")
+            fi
+        done ;;
+    *) msg "$MSG_ASH_AGENT_READY_PROFILE" >&2; exit 1 ;;
+esac
 
 sp_validate_domain "$DOMAIN" || exit 1
 sp_validate_ssh_alias "$SSH_ALIAS" || exit 1
@@ -69,9 +94,37 @@ if [ -n "$LOCAL_DIR" ]; then
         exit 1
     fi
     echo "   Uploading files..."
-    rsync -az --delete --exclude='.git' --exclude='node_modules' \
+    rsync -az --delete "${PROTECT[@]}" --exclude='.git' --exclude='node_modules' \
         "$LOCAL_DIR/" "${SSH_ALIAS}:${REMOTE_DIR}/"
     echo "✅ Files uploaded"
+fi
+
+if [ -n "$AGENT_PROFILE" ]; then
+    msg "$MSG_ASH_AGENT_READY_HEADER" "$AGENT_PROFILE"
+    TEMPLATES="$SCRIPT_DIR/../apps/static-hosting/agent-ready"
+    SOURCES=("robots-$AGENT_PROFILE.txt" sitemap.xml llms.txt well-known-ai-agent.json)
+    LASTMOD=$(date -u +%F)
+    for I in "${!AGENT_FILES[@]}"; do
+        CONTENT=$(sed -e "s/{{DOMAIN}}/$DOMAIN/g" -e "s/{{LASTMOD}}/$LASTMOD/g" \
+            -e "s/{{BRAND}}/$DOMAIN/g" -e "s/{{NAME}}/$DOMAIN/g" \
+            -e "s/{{DESCRIPTION}}/Website for $DOMAIN/g" \
+            -e "s|{{LINKS}}|- [Home](https://$DOMAIN/)|g" \
+            -e "s/{{POLICY}}/$AGENT_PROFILE/g" "$TEMPLATES/${SOURCES[$I]}")
+        server_exec "set -eC
+            cd '$REMOTE_DIR'
+            umask 022
+            file='${AGENT_FILES[$I]}'
+            if [ ! -e \$file ] && [ ! -L \$file ]; then
+                if [ \$file = .well-known/ai-agent.json ]; then
+                    [ ! -L .well-known ] || exit 1
+                    mkdir -p .well-known
+                fi
+                cat > \$file <<'AGENT_EOF'
+$CONTENT
+AGENT_EOF
+            fi"
+    done
+    msg "$MSG_ASH_AGENT_READY_REMINDER"
 fi
 
 # Install Caddy if missing
