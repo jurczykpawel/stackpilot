@@ -197,7 +197,7 @@ MSG_EXEC_FAILED="${RED}❌ Installation FAILED! Check errors above.${NC}"
 # =============================================================================
 
 MSG_SELLF_DB_PREP="🗄️  Preparing database..."
-MSG_SELLF_DB_PREP_FAILED="${YELLOW}⚠️  Failed to prepare database - you can run later:${NC}"
+MSG_SELLF_DB_PREP_FAILED="${RED}❌ Deployment stopped because database migrations failed. The application files remain on the server. Retry migrations with the following command${NC}"
 MSG_SELLF_DB_SCRIPT_MISSING="${YELLOW}⚠️  Missing database preparation script${NC}"
 MSG_SELLF_PARTIAL_CONFIG="${YELLOW}⚠️  Partial Supabase configuration${NC}"
 

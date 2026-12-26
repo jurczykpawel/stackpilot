@@ -196,7 +196,7 @@ MSG_EXEC_FAILED="${RED}❌ Instalacja NIEUDANA! Sprawdź błędy powyżej.${NC}"
 # =============================================================================
 
 MSG_SELLF_DB_PREP="🗄️  Przygotowanie bazy danych..."
-MSG_SELLF_DB_PREP_FAILED="${YELLOW}⚠️  Nie udało się przygotować bazy - możesz uruchomić później:${NC}"
+MSG_SELLF_DB_PREP_FAILED="${RED}❌ Wdrożenie zatrzymane z powodu błędu migracji bazy danych. Pliki aplikacji pozostały na serwerze. Ponów migracje poniższym poleceniem${NC}"
 MSG_SELLF_DB_SCRIPT_MISSING="${YELLOW}⚠️  Brak skryptu przygotowania bazy${NC}"
 MSG_SELLF_PARTIAL_CONFIG="${YELLOW}⚠️  Częściowa konfiguracja Supabase${NC}"
 

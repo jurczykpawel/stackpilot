@@ -1199,9 +1199,12 @@ if [ "$APP_NAME" = "sellf" ]; then
     msg "$MSG_SELLF_DB_PREP"
 
     if [ -f "$REPO_ROOT/local/setup-supabase-migrations.sh" ] && [ "${SUPABASE_MODE:-cloud}" != "local" ]; then
-        SSH_ALIAS="$SSH_ALIAS" INSTANCE="${INSTANCE:-${DOMAIN%%.*}}" PROJECT_REF="$PROJECT_REF" SUPABASE_URL="$SUPABASE_URL" "$REPO_ROOT/local/setup-supabase-migrations.sh" || {
-            msg "$MSG_SELLF_DB_PREP_FAILED"
-            echo "   SSH_ALIAS=$SSH_ALIAS ./local/setup-supabase-migrations.sh"
+        _MIG_INSTANCE="${INSTANCE:-${DOMAIN%%.*}}"
+        SSH_ALIAS="$SSH_ALIAS" INSTANCE="$_MIG_INSTANCE" PROJECT_REF="$PROJECT_REF" SUPABASE_URL="$SUPABASE_URL" "$REPO_ROOT/local/setup-supabase-migrations.sh" || {
+            msg "$MSG_SELLF_DB_PREP_FAILED" >&2
+            printf '   SSH_ALIAS=%q INSTANCE=%q PROJECT_REF=%q SUPABASE_URL=%q ./local/setup-supabase-migrations.sh\n' \
+                "$SSH_ALIAS" "$_MIG_INSTANCE" "$PROJECT_REF" "$SUPABASE_URL" >&2
+            exit 1
         }
     else
         msg "$MSG_SELLF_DB_SCRIPT_MISSING"
