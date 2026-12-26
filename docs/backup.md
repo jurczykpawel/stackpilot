@@ -122,6 +122,10 @@ ssh vps 'set -a; . /opt/stackpilot/config/backup.env; restic dump latest /opt/ba
   database match exactly. Use it for large libraries; the server backup also includes Immich.
 - **n8n**: `apps/n8n/backup.sh` writes a portable workflow and credential export to
   `/opt/stacks/n8n/backups`, which the server backup picks up.
+  The export omits the key needed to restore credentials. Save `N8N_ENCRYPTION_KEY`
+  (Compose or `.env`) or `encryptionKey` from `/opt/stacks/n8n/data/config` in an
+  off-server password manager and set it before restoring credentials. After verifying
+  the saved key, add `--key-saved` to cron to keep seven archives. Otherwise all accumulate.
 
 ## Troubleshooting
 

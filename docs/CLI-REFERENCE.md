@@ -18,6 +18,12 @@ Complete command-line interface documentation for StackPilot.
 
 ---
 
+## Maintenance commands
+
+- `local/update-all.sh [--ssh=ALIAS] [--only=a,b] [--skip=c,d] [--yes]` previews updates. Add `--yes` to apply. Compose stacks without running containers require explicit selection with `--only`. Unknown names in `--only` abort the run.
+- `sp-expose DOMAIN PORT --cf-lock` restricts the reverse proxy to Cloudflare and forwards visitor IPs. Enable Cloudflare proxying for the domain first.
+- `apps/n8n/backup.sh --key-saved` keeps seven logical backups. Use this flag only after verifying the encryption key in your password manager. Exports omit the key and all archives remain by default.
+
 ## Overview
 
 StackPilot supports three operating modes:

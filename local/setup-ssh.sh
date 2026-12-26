@@ -98,7 +98,12 @@ fi
 write_ssh_config() {
     local config_file="$1" alias="$2" host="$3" port="$4" user="$5" key_path="$6"
     [ ! -f "$config_file" ] && touch "$config_file" && chmod 600 "$config_file"
-    if grep -q "^Host $alias$" "$config_file"; then
+    if awk -v name="$alias" '
+        tolower($1) == "host" {
+            for (i=2; i<=NF && $i !~ /^#/; i++)
+                if (tolower($i) == tolower(name)) found=1
+        }
+        END {exit !found}' "$config_file"; then
         return 1
     fi
     cat >> "$config_file" <<EOF
@@ -114,16 +119,17 @@ EOF
 }
 
 CONFIG_FILE="$HOME/.ssh/config"
-if write_ssh_config "$CONFIG_FILE" "$ALIAS" "$HOST" "$PORT" "$USER" "$KEY_PATH"; then
-    msg "$MSG_SSHC_ALIAS_ADDED" "$ALIAS"
-else
+until write_ssh_config "$CONFIG_FILE" "$ALIAS" "$HOST" "$PORT" "$USER" "$KEY_PATH"; do
     msg "$MSG_SSHC_ALIAS_EXISTS" "$ALIAS"
-fi
+    read -r -p "$(msg_n "$MSG_SSHC_PROMPT_ALIAS")" ALIAS || exit 1
+    ALIAS=${ALIAS:-vps}
+done
+msg "$MSG_SSHC_ALIAS_ADDED" "$ALIAS"
 
 echo ""
 msg "$MSG_SSHC_DONE"
 echo ""
 msg "$MSG_SSHC_CONNECT" "$ALIAS"
 echo ""
-
+exit 0
 }

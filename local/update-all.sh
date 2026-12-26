@@ -28,7 +28,13 @@ set -eo pipefail
 for DIR in /opt/stacks/*; do
     [ -d "$DIR" ] || continue
     for FILE in "$DIR"/{docker-compose,compose}.{yaml,yml}; do
-        if [ -f "$FILE" ]; then echo "compose ${DIR##*/}"; break; fi
+        [ -f "$FILE" ] || continue
+        # A copied Compose file can share the original project name.
+        IDS=$(sudo docker ps -q --filter status=running --filter "label=com.docker.compose.project.working_dir=$DIR")
+        STATUS=running
+        [ -n "$IDS" ] || STATUS=stopped
+        echo "compose ${DIR##*/} $STATUS"
+        break
     done
 done
 if [ -d /var/www/countdown-timer/.git ]; then echo 'php countdown-timer'; fi
@@ -96,19 +102,31 @@ update_one() {
 
 main() {
     DONE='' MANUAL='' APP=SSH
-    trap 'RC=$?; if [ "$RC" -ne 0 ]; then msg "$MSG_UA_FAILED" "$APP"; fi
+    trap 'msg "$MSG_UA_INTERRUPTED" "$APP"; exit 130' INT
+    trap 'RC=$?; if [ "$RC" -ne 0 ] && [ "$RC" -ne 130 ]; then msg "$MSG_UA_FAILED" "$APP"; fi
         if $APPLY; then
-            msg "$MSG_UA_DONE" "$DONE"
+            msg "$MSG_UA_COMPLETED" "$DONE"
             if [ -n "$MANUAL" ]; then msg "%s: %s" "$MSG_UA_MANUAL" "$MANUAL"; fi
         fi' EXIT
     INVENTORY=$(remote "$DISCOVER")
     msg "$MSG_UA_PLAN" "$SSH_ALIAS"
+    if [ -n "$ONLY" ]; then
+        IFS=, read -ra REQUESTED <<< "$ONLY"
+        for APP in "${REQUESTED[@]}"; do
+            awk -v name="$APP" '$2 == name {found=1} END {exit !found}' <<< "$INVENTORY" ||
+                { msg "$MSG_UA_UNKNOWN" "$APP"; exit 2; }
+        done
+    fi
     PLAN=''
     while read -r TYPE APP DIR; do
         [ -n "$TYPE" ] || continue
         [[ $APP =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || { msg "$MSG_UA_INVALID" "$APP"; exit 1; }
         [[ -z $ONLY || ,$ONLY, == *",$APP,"* ]] || continue
         [[ ,$SKIP, != *",$APP,"* ]] || continue
+        if [[ $TYPE == compose && $DIR == stopped ]]; then
+            msg "$MSG_UA_STOPPED" "$APP"
+            [ -n "$ONLY" ] || continue
+        fi
         BASE=$APP METHOD=compose
         case "$TYPE" in
             compose) DIR=/opt/stacks/$APP; [[ $APP != sellf-* ]] || BASE=sellf ;;
@@ -148,4 +166,4 @@ main() {
     done <<< "$PLAN"
     exit 0
 }
-main 2>&1 | tee "$LOG"
+main 2>&1 | tee -i "$LOG"
