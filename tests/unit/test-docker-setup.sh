@@ -21,7 +21,7 @@ curl() {
 bash() {
     printf '%s\n' "$*" >> "$DIR/bash"
     printf '%s\n' "${DRY_RUN-unset}" > "$DIR/dry_run"
-    if [ -n "${1:-}" ]; then test -s "$1"; fi
+    if [ -n "${1:-}" ]; then test -s "$1"; else cat > /dev/null; fi  # an unread pipe kills the curl stub
     return "${INSTALL_FAIL:-0}"
 }
 install_docker_for_distribution debian
