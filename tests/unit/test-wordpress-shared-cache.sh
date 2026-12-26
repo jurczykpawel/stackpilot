@@ -57,7 +57,7 @@ teardown() {
     rm -rf "$TEST_TMPDIR"
 }
 
-install_wordpress() { bash "$REPO_ROOT/apps/wordpress/install.sh" > "$TEST_TMPDIR/output" 2>&1; }
+install_wordpress() { STACKPILOT_STACK_MARKER="$TEST_TMPDIR/app_stack_dir" bash "$REPO_ROOT/apps/wordpress/install.sh" > "$TEST_TMPDIR/output" 2>&1; }
 update_wordpress() { bash "$REPO_ROOT/apps/wordpress/update.sh" > "$TEST_TMPDIR/output" 2>&1; }
 file_mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 shared_password() { "$REAL_SED" -n 's/^REDIS_PASSWORD=//p' "$SHARED/.env" 2>/dev/null; }
@@ -100,6 +100,7 @@ test_bundled_mysql_is_part_of_the_stack() {
 }
 test_external_database_adds_no_db_service() {
     install_wordpress
+    assert_eq "$STACKS_DIR/wordpress-blog" "$(cat "$TEST_TMPDIR/app_stack_dir")"
     assert_true test -s "$STACKS_DIR/wordpress-blog/docker-compose.yaml"
     assert_not_contains "$(cat "$STACKS_DIR/wordpress-blog/docker-compose.yaml")" "image: mysql"
 }

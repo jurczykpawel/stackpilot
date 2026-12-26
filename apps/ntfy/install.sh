@@ -89,7 +89,7 @@ EOF
 sudo docker compose up -d
 
 # Multi-instance: tell deploy.sh where this stack lives.
-[ -n "${NTFY_INSTANCE:-}" ] && echo "$STACK_DIR" > /tmp/app_stack_dir
+[ -n "${NTFY_INSTANCE:-}" ] && echo "$STACK_DIR" > "${STACKPILOT_STACK_MARKER:-/tmp/app_stack_dir}"
 
 # Health check
 source /opt/stackpilot/lib/health-check.sh 2>/dev/null || true

@@ -966,7 +966,7 @@ bash "$STACK_DIR/wp-init.sh" 2>&1 | sed 's/^/   /'
 sudo docker compose kill -s USR2 wordpress
 
 # Pass STACK_DIR to deploy.sh
-echo "$STACK_DIR" > /tmp/app_stack_dir
+echo "$STACK_DIR" > "${STACKPILOT_STACK_MARKER:-/tmp/app_stack_dir}"
 
 # =============================================================================
 # 10. SUMMARY
