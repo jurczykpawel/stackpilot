@@ -82,11 +82,11 @@ provider_db_options() {
 provider_post_deploy() {
     local APP_NAME="$1"
     local PORT="$2"
-    local DOMAIN="${3:-}"
+    local REQUESTED_DOMAIN="${3:-}"
     local DOMAIN_TYPE="${4:-}"
 
     if [ "$DOMAIN_TYPE" = "cytrus" ]; then
-        local CYTRUS_DOMAIN="${DOMAIN:-"-"}"
+        local CYTRUS_DOMAIN="${REQUESTED_DOMAIN:-"-"}"
         cytrus_register_domain "$CYTRUS_DOMAIN" "$PORT" "${SSH_ALIAS:-vps}"
     fi
 }

@@ -82,10 +82,19 @@ cytrus_register_domain() {
     # 2b. Verify app is responding before registering.
     # Registering while the app is down permanently breaks the domain (502, unfixable via API).
     msg "$MSG_CYTRUS_HEALTHCHECK" "$PORT"
-    local HC_OK=false
-    if server_exec "curl -s --max-time 5 http://localhost:$PORT >/dev/null 2>&1"; then
-        HC_OK=true
+    local HC_OK=false ATTEMPT=0 PROBE="curl -s --max-time 5 http://localhost:$PORT"
+    if [ "${APP_NAME:-}" = n8n ]; then
+        PROBE="curl -fs --max-time 3 http://localhost:$PORT/healthz/readiness"
     fi
+    while [ "$ATTEMPT" -lt 30 ]; do
+        if server_exec "$PROBE >/dev/null 2>&1"; then
+            HC_OK=true
+            break
+        fi
+        [ "${APP_NAME:-}" = n8n ] || break
+        ATTEMPT=$((ATTEMPT + 1))
+        sleep 2
+    done
 
     if [ "$HC_OK" = true ]; then
         msg "$MSG_CYTRUS_HEALTHCHECK_OK" "$PORT"
@@ -96,7 +105,7 @@ cytrus_register_domain() {
         msg "$MSG_CYTRUS_HEALTHCHECK_WARN"
         msg "$MSG_CYTRUS_HEALTHCHECK_TIP"
         echo ""
-        if [ "${YES_MODE:-false}" = "true" ]; then
+        if [ "${APP_NAME:-}" = n8n ] || [ "${YES_MODE:-false}" = "true" ]; then
             msg "$MSG_CYTRUS_HEALTHCHECK_ABORT"
             return 1
         fi
@@ -121,13 +130,24 @@ cytrus_register_domain() {
     if echo "$RESPONSE" | grep -qi '"status".*gotowe\|"domain"'; then
         # Extract assigned domain if auto
         local ASSIGNED_DOMAIN
-        ASSIGNED_DOMAIN=$(echo "$RESPONSE" | sed -n 's/.*"domain"\s*:\s*"\([^"]*\)".*/\1/p')
+        ASSIGNED_DOMAIN=$(echo "$RESPONSE" | sed -n 's/.*"domain"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
 
         if [ "$FULL_DOMAIN" = "-" ] && [ -n "$ASSIGNED_DOMAIN" ]; then
             FULL_DOMAIN="$ASSIGNED_DOMAIN"
         fi
 
         echo ""
+        if [ "${APP_NAME:-}" = n8n ] && [ "$1" = "-" ]; then
+            if [[ "$FULL_DOMAIN" != *.* ]] || ! sp_validate_domain "$FULL_DOMAIN"; then
+                msg "$MSG_CYTRUS_API_VERIFY"
+                return 1
+            fi
+            DOMAIN="$FULL_DOMAIN"
+            server_exec "cd /opt/stacks/n8n &&
+                sudo sed -i 's|^      - N8N_HOST=.*|      - N8N_HOST=$DOMAIN|
+                             s|^      - WEBHOOK_URL=.*|      - WEBHOOK_URL=https://$DOMAIN/|' docker-compose.yaml &&
+                sudo docker compose up -d --no-deps n8n" || return 1
+        fi
         msg "$MSG_CYTRUS_OK"
         echo ""
         msg "$MSG_CYTRUS_LIVE"
@@ -175,6 +195,7 @@ cytrus_register_domain() {
         echo ""
         msg "$MSG_CYTRUS_API_VERIFY"
         msg "$MSG_CYTRUS_API_VERIFY2"
+        if [ "${APP_NAME:-}" = n8n ]; then return 1; fi
     fi
 }
 

@@ -12,7 +12,7 @@ Write-Host "=================================================" -ForegroundColor 
 Write-Host ""
 Write-Host "Ten skrypt skonfiguruje Twoje polaczenie z Mikrusem tak,"
 Write-Host -NoNewline "abys mogl laczyc sie wpisujac tylko: "
-Write-Host "ssh mikrus" -ForegroundColor Green
+Write-Host "ssh vps" -ForegroundColor Green
 Write-Host "(bez wpisywania hasla za kazdym razem!)"
 Write-Host ""
 Write-Host "Przygotuj dane z maila od Mikrusa (Host, Port, Haslo)." -ForegroundColor Yellow
@@ -61,8 +61,8 @@ $Host_ = Read-Host "Podaj nazwe hosta (np. srv20.mikr.us)"
 $Port = Read-Host "Podaj numer portu (np. 10107)"
 $User = Read-Host "Podaj nazwe uzytkownika (domyslnie: root)"
 if ([string]::IsNullOrWhiteSpace($User)) { $User = "root" }
-$Alias = Read-Host "Jak chcesz nazwac ten serwer w terminalu? (domyslnie: mikrus)"
-if ([string]::IsNullOrWhiteSpace($Alias)) { $Alias = "mikrus" }
+$Alias = Read-Host "Jak chcesz nazwac ten serwer w terminalu? (domyslnie: vps)"
+if ([string]::IsNullOrWhiteSpace($Alias)) { $Alias = "vps" }
 
 if ([string]::IsNullOrWhiteSpace($Host_) -or [string]::IsNullOrWhiteSpace($Port)) {
     Write-Host "BLAD: Host i Port sa wymagane!" -ForegroundColor Red

@@ -151,7 +151,7 @@ ask_domain() {
     fi
     echo ""
 
-    read -p "$(msg "$MSG_DOM_CHOOSE")" DOMAIN_CHOICE
+    read -p "$(msg "$MSG_DOM_CHOOSE" "${PROVIDER_DOMAIN_NUM:-3}")" DOMAIN_CHOICE
 
     case $DOMAIN_CHOICE in
         1)
