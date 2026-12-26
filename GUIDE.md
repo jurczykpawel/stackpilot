@@ -158,7 +158,7 @@ Applications are located in `apps/<name>/install.sh`:
 
 # Options:
 #   --ssh=ALIAS           SSH alias (default: vps)
-#   --domain-type=TYPE    cloudflare | caddy | local
+#   --domain-type=TYPE    cloudflare | caddy | local | cytrus (Mikrus)
 #   --domain=DOMAIN       Domain for the app
 #   --db-source=SOURCE    bundled | custom (databases)
 #   --yes, -y             Skip all confirmation prompts
@@ -173,7 +173,7 @@ Applications are located in `apps/<name>/install.sh`:
 **deploy.sh flow:**
 1. Confirms deployment
 2. Asks about database (if required)
-3. Asks about domain (Cloudflare/Caddy/local)
+3. Asks about domain (Cloudflare, Caddy, local, or Cytrus on Mikrus)
 4. Performs resource checks (RAM, disk, ports)
 5. Executes installation
 6. Configures domain (after service is running)

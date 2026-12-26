@@ -275,7 +275,7 @@ Run `deploy.sh` from your local machine. It connects to your server over SSH, ha
 
 # Options:
 #   --ssh=ALIAS           SSH alias (default: vps)
-#   --domain-type=TYPE    cloudflare | caddy | local
+#   --domain-type=TYPE    cloudflare | caddy | local | cytrus (Mikrus)
 #   --domain=DOMAIN       Your domain (e.g. n8n.example.com)
 #   --db-source=SOURCE    bundled | custom
 #   --yes, -y             Skip all confirmation prompts

@@ -149,7 +149,7 @@ Manual database configuration with your own credentials.
 | Flag | Description | Default |
 |------|-------------|---------|
 | `--domain=DOMAIN` | Application domain | prompt |
-| `--domain-type=TYPE` | `cloudflare`, `caddy`, or `local` | prompt |
+| `--domain-type=TYPE` | `cloudflare`, `caddy`, `local`, or `cytrus` (Mikrus) | prompt |
 
 ### --domain-type=cloudflare
 
