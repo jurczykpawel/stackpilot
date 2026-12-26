@@ -39,7 +39,7 @@ if [ -S "${PM2_HOME:-$HOME/.pm2}/rpc.sock" ]; then
         const panel = "/opt/stacks/"+p.name+"/admin-panel"
         if (/^sellf(-.+)?$/.test(p.name) && (dir === panel || dir === panel+"/.next/standalone/admin-panel"))
             console.log("pm2",p.name,panel)
-        else if (require("fs").existsSync(dir+"/.git")) console.log("pm2",p.name,dir)
+        else console.log("pm2",p.name,"-")
     }' | sort -u
 fi
 REMOTE
@@ -47,17 +47,24 @@ IFS= read -r -d '' CHECK <<'REMOTE' || true
 set -e
 SERVICES=$(sudo docker compose config --services)
 [ -n "$SERVICES" ]
-for TRY in {1..30}; do
-    READY=true
+SECONDS=0
+for TRY in {1..150}; do
+    READY=true RUNNING=false
     for SERVICE in $SERVICES; do
         IDS=$(sudo docker compose ps -aq "$SERVICE")
-        [ -n "$IDS" ] || { READY=false; break; }
-        STATES=$(sudo docker inspect -f '{{.State.Status}}:{{if .State.Health}}{{.State.Health.Status}}{{end}}' $IDS)
+        [ -n "$IDS" ] || { READY=false; continue; }
+        STATES=$(sudo docker inspect -f '{{.State.Status}}:{{if eq .State.Status "exited"}}{{.State.ExitCode}}{{else if .State.Health}}{{.State.Health.Status}}{{end}}' $IDS)
         for STATE in $STATES; do
-            case "$STATE" in running:|running:healthy) ;; *) READY=false ;; esac
+            case "$STATE" in
+                running:|running:healthy) RUNNING=true ;;
+                exited:0) ;;
+                exited:*) exit 1 ;;
+                *) READY=false ;;
+            esac
         done
     done
-    if $READY; then exit 0; fi
+    if $READY && $RUNNING; then exit 0; fi
+    (( SECONDS < 299 )) || exit 1
     sleep 2
 done
 exit 1
@@ -68,12 +75,11 @@ update_one() {
     msg "$MSG_UA_BEFORE" "$APP"
     case "$TYPE" in
         compose) remote "$CD sudo docker compose images && sudo docker compose images -q" ;;
-        pm2) remote "$CD $VERSION" ;;
+        pm2) remote "$CD cat version.txt" ;;
         php) remote "$CD sudo -u www-data git rev-parse HEAD" ;;
     esac
     case "$METHOD" in
         compose) remote "$CD sudo docker compose pull && sudo docker compose up -d" ;;
-        git) remote "$CD git pull --ff-only && pm2 restart '$APP'" ;;
         apps/immich/*)
             # Immich sources maintenance.sh beside the updater.
             tar -C "$ROOT/apps/immich" -cf - update.sh maintenance.sh |
@@ -89,8 +95,12 @@ update_one() {
 }
 
 main() {
-    DONE='' APP=SSH
-    trap 'RC=$?; if [ "$RC" -ne 0 ]; then msg "$MSG_UA_FAILED" "$APP"; fi; msg "$MSG_UA_DONE" "$DONE"' EXIT
+    DONE='' MANUAL='' APP=SSH
+    trap 'RC=$?; if [ "$RC" -ne 0 ]; then msg "$MSG_UA_FAILED" "$APP"; fi
+        if $APPLY; then
+            msg "$MSG_UA_DONE" "$DONE"
+            if [ -n "$MANUAL" ]; then msg "%s: %s" "$MSG_UA_MANUAL" "$MANUAL"; fi
+        fi' EXIT
     INVENTORY=$(remote "$DISCOVER")
     msg "$MSG_UA_PLAN" "$SSH_ALIAS"
     PLAN=''
@@ -104,12 +114,16 @@ main() {
             compose) DIR=/opt/stacks/$APP; [[ $APP != sellf-* ]] || BASE=sellf ;;
             php) DIR=/var/www/countdown-timer ;;
             pm2)
-                [[ $DIR =~ ^/[a-zA-Z0-9_./-]+$ ]] || { msg "$MSG_UA_INVALID" "$APP"; exit 1; }
-                METHOD=git
-                if [[ ( $APP == sellf || $APP == sellf-* ) && $DIR == "/opt/stacks/$APP/admin-panel" ]]; then BASE=sellf; fi ;;
+                if [[ ( $APP == sellf || $APP == sellf-* ) && $DIR == "/opt/stacks/$APP/admin-panel" ]]; then
+                    BASE=sellf
+                else
+                    msg '%s (pm2) -> %s' "$APP" "$MSG_UA_MANUAL"
+                    MANUAL="${MANUAL:+$MANUAL, }$APP"
+                    continue
+                fi ;;
             *) msg "$MSG_UA_INVALID" "$TYPE"; exit 1 ;;
         esac
-        if [[ $METHOD != git || $BASE == sellf ]] && [ -f "$ROOT/apps/$BASE/update.sh" ]; then
+        if [ -f "$ROOT/apps/$BASE/update.sh" ]; then
             METHOD=apps/$BASE/update.sh
         fi
         msg '%s (%s) -> %s' "$APP" "$TYPE" "$METHOD"
@@ -119,7 +133,7 @@ main() {
     while read -r TYPE APP DIR BASE METHOD; do
         [ -n "$TYPE" ] || continue
         CD="cd '$DIR' || exit 1;"
-        OPTIONS=() VERSION='git rev-parse HEAD'
+        OPTIONS=()
         if [[ $BASE == sellf ]]; then
             if [[ $APP == sellf-* ]]; then
                 OPTIONS=("--instance=${APP#sellf-}")
@@ -128,10 +142,10 @@ main() {
                 remote 'if compgen -G "/opt/stacks/sellf-*" || compgen -G "/root/sellf-*"; then exit 1; fi' || exit 1
                 export PM2_NAME=sellf
             fi
-            VERSION='cat version.txt'
         fi
         update_one
         DONE="${DONE:+$DONE, }$APP"
     done <<< "$PLAN"
+    exit 0
 }
 main 2>&1 | tee "$LOG"
