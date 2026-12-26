@@ -19,8 +19,8 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../lib/server-exec.sh"
 
-GITHUB_REPO="jurczykpawel/sellf"
-MIGRATIONS_PATH="supabase/migrations"
+INSTANCE="${INSTANCE:-${DOMAIN%%.*}}"
+[[ $INSTANCE =~ ^[a-zA-Z0-9._-]*$ ]] || { echo "Invalid Sellf instance" >&2; exit 1; }
 
 # Colors
 RED='\033[0;31m'
@@ -188,7 +188,7 @@ fi
 echo -e "${GREEN}✅ Connection OK${NC}"
 
 # =============================================================================
-# 3. FIND MIGRATIONS (locally or from GitHub)
+# 3. FIND MIGRATIONS IN THE INSTALLED RELEASE
 # =============================================================================
 
 echo ""
@@ -201,20 +201,8 @@ trap "rm -rf $TEMP_DIR" EXIT
 SSH_ALIAS="${SSH_ALIAS:-vps}"
 MIGRATIONS_SOURCE=""
 
-# Find Sellf installation directory
-# New location: /opt/stacks/sellf*
-# Old location: /root/sellf* (for compatibility)
-SELLF_DIR=$(server_exec "ls -d /opt/stacks/sellf-* 2>/dev/null | head -1" 2>/dev/null)
-if [ -z "$SELLF_DIR" ]; then
-    SELLF_DIR=$(server_exec "ls -d /opt/stacks/sellf 2>/dev/null" 2>/dev/null)
-fi
-if [ -z "$SELLF_DIR" ]; then
-    # Fallback to old location
-    SELLF_DIR=$(server_exec "ls -d /root/sellf-* 2>/dev/null | head -1" 2>/dev/null)
-fi
-if [ -z "$SELLF_DIR" ]; then
-    SELLF_DIR="/root/sellf"
-fi
+source "$_SP_RUNNER"
+SELLF_DIR=$(sellf_remote_dir "$INSTANCE")
 REMOTE_MIGRATIONS_DIR="$SELLF_DIR/admin-panel/supabase/migrations"
 
 # Get migration list from server via SSH
@@ -231,25 +219,9 @@ if [ -n "$MIGRATIONS_LIST" ]; then
     fi
 fi
 
-# Fallback - download from GitHub
 if [ -z "$MIGRATIONS_SOURCE" ]; then
-    echo "   Downloading from GitHub..."
-    MIGRATIONS_LIST=$(curl -sL "https://api.github.com/repos/$GITHUB_REPO/contents/$MIGRATIONS_PATH" \
-        -H "Authorization: token ${GITHUB_TOKEN:-}" 2>/dev/null | grep -o '"name": "[^"]*\.sql"' | cut -d'"' -f4 | sort)
-
-    if [ -z "$MIGRATIONS_LIST" ]; then
-        echo -e "${YELLOW}⚠️  No migrations to run${NC}"
-        echo "   Migrations are not available locally or on GitHub."
-        exit 0
-    fi
-
-    # Download each file
-    for migration in $MIGRATIONS_LIST; do
-        curl -sL "https://raw.githubusercontent.com/$GITHUB_REPO/main/$MIGRATIONS_PATH/$migration" \
-            -H "Authorization: token ${GITHUB_TOKEN:-}" \
-            -o "$TEMP_DIR/$migration"
-    done
-    MIGRATIONS_SOURCE="github"
+    echo "No migration files in $REMOTE_MIGRATIONS_DIR" >&2
+    exit 1
 fi
 
 echo "   Found migrations:"

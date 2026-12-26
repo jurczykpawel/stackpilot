@@ -406,7 +406,7 @@ configure_supabase_settings() {
     local CURRENT_CONFIG=$(curl -s -H "Authorization: Bearer $SUPABASE_TOKEN" \
         "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth")
 
-    if echo "$CURRENT_CONFIG" | grep -q '"error"'; then
+    if ! jq -e 'type == "object" and has("site_url") and (has("error") | not)' <<< "$CURRENT_CONFIG" >/dev/null; then
         msg "$MSG_SELLF_CFG_FETCH_FAIL"
         return 1
     fi
@@ -437,21 +437,22 @@ configure_supabase_settings() {
             CONFIG_UPDATES=$(echo "$CONFIG_UPDATES" | jq --arg url "$NEW_URL" '. + {site_url: $url}')
             CHANGES_MADE=true
 
-            # Add old domain to Redirect URLs (so old links still work)
-            if [ -n "$CURRENT_SITE_URL" ] && [ "$CURRENT_SITE_URL" != "http://localhost:3000" ]; then
-                if [ -z "$CURRENT_REDIRECT_URLS" ]; then
-                    local NEW_REDIRECT_URLS="$CURRENT_SITE_URL"
-                elif ! echo "$CURRENT_REDIRECT_URLS" | grep -q "$CURRENT_SITE_URL"; then
-                    local NEW_REDIRECT_URLS="$CURRENT_REDIRECT_URLS,$CURRENT_SITE_URL"
-                fi
-
-                if [ -n "$NEW_REDIRECT_URLS" ]; then
-                    msg "$MSG_SELLF_CFG_REDIRECT" "$CURRENT_SITE_URL"
-                    CONFIG_UPDATES=$(echo "$CONFIG_UPDATES" | jq --arg urls "$NEW_REDIRECT_URLS" '. + {uri_allow_list: $urls}')
-                fi
-            fi
         else
             msg "$MSG_SELLF_CFG_SITE_OK" "$CURRENT_SITE_URL"
+        fi
+
+        local URL NEW_REDIRECT_URLS="$CURRENT_REDIRECT_URLS"
+        for URL in "$CURRENT_SITE_URL" "$NEW_URL/auth/callback"; do
+            [ -n "$URL" ] && [ "$URL" != "$NEW_URL" ] && [ "$URL" != "http://localhost:3000" ] || continue
+            case ",$NEW_REDIRECT_URLS," in
+                *",$URL,"*) continue ;;
+            esac
+            msg "$MSG_SELLF_CFG_REDIRECT" "$URL"
+            NEW_REDIRECT_URLS="${NEW_REDIRECT_URLS:+$NEW_REDIRECT_URLS,}$URL"
+        done
+        if [ "$NEW_REDIRECT_URLS" != "$CURRENT_REDIRECT_URLS" ]; then
+            CONFIG_UPDATES=$(jq --arg urls "$NEW_REDIRECT_URLS" '.uri_allow_list = $urls' <<< "$CONFIG_UPDATES")
+            CHANGES_MADE=true
         fi
     fi
 
@@ -466,14 +467,22 @@ configure_supabase_settings() {
 
     # 3. Email templates (if available on server)
     if [ -n "$SSH_ALIAS" ]; then
-        local REMOTE_TEMPLATES_DIR="/opt/stacks/sellf/admin-panel/supabase/templates"
-        local TEMPLATES_EXIST=$(ssh "$SSH_ALIAS" "ls '$REMOTE_TEMPLATES_DIR'/*.html 2>/dev/null | head -1" 2>/dev/null)
+        declare -F server_exec >/dev/null || source "$_SELLF_DIR/server-exec.sh"
+        source "$_SELLF_DIR/../apps/sellf/apply-migrations.sh"
+        local SELLF_DIR
+        SELLF_DIR=$(sellf_remote_dir "${INSTANCE:-${DOMAIN%%.*}}") || return 1
+        local REMOTE_TEMPLATES_DIR="$SELLF_DIR/admin-panel/supabase/templates"
+        local TEMPLATES_EXIST=$(server_exec "ls '$REMOTE_TEMPLATES_DIR'/*.html 2>/dev/null | head -1" 2>/dev/null)
 
         if [ -n "$TEMPLATES_EXIST" ]; then
             msg "$MSG_SELLF_CFG_TEMPLATES"
 
             local TEMP_DIR=$(mktemp -d)
-            scp -q "$SSH_ALIAS:$REMOTE_TEMPLATES_DIR/"*.html "$TEMP_DIR/" 2>/dev/null
+            if is_on_server; then
+                cp "$REMOTE_TEMPLATES_DIR/"*.html "$TEMP_DIR/"
+            else
+                scp -q "$SSH_ALIAS:$REMOTE_TEMPLATES_DIR/"*.html "$TEMP_DIR/"
+            fi
 
             # Magic Link
             if [ -f "$TEMP_DIR/magic-link.html" ]; then
