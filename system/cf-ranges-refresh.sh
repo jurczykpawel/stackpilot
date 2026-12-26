@@ -42,9 +42,21 @@ fetch() {
 }
 
 check_site() {
-    local CODE
-    CODE=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://$1") || return 1
-    [[ $CODE =~ ^[123][0-9][0-9]$ ]]
+    # Allow time for Caddy to obtain its certificate after reload.
+    local CODE ATTEMPT REMAINING TIMEOUT DEADLINE=$((SECONDS + 90))
+    for ((ATTEMPT=1; ATTEMPT<=18; ATTEMPT++)); do
+        REMAINING=$((DEADLINE - SECONDS))
+        (( REMAINING > 0 )) || break
+        TIMEOUT=$((REMAINING < 15 ? REMAINING : 15))
+        CODE=$(curl -sS --max-time "$TIMEOUT" -o /dev/null -w '%{http_code}' "https://$1") || CODE=000
+        case "$CODE" in
+            [123][0-9][0-9]) return 0 ;;
+            403) return 1 ;;
+        esac
+        (( ATTEMPT < 18 && SECONDS + 5 < DEADLINE )) || break
+        sleep 5
+    done
+    return 1
 }
 
 if [ $# = 0 ] || [ ! -s "$D/$SNIP" ]; then
