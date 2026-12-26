@@ -181,15 +181,15 @@ set_env APP_ENCRYPTION_KEY            "$APP_ENCRYPTION_KEY"
 set_env LOGINWALL_SECRET              "$LOGINWALL_SECRET"
 [ -z "$SELLF_ADMIN_EMAIL" ] || set_env SELLF_ADMIN_EMAIL "$SELLF_ADMIN_EMAIL"
 
-# ---------- Step 6: First deploy ----------
-echo "[6/9] Building + deploying to Netlify (this takes ~1 minute)…"
+# ---------- Step 6: Apply Supabase migrations ----------
+echo "[6/9] Applying database migrations…"
+supabase link --project-ref "$PROJECT_REF" --password "$DB_PASS" >/dev/null 2>&1 || { msg "$MSG_SELLF_MIGRATION_FAILED" "supabase link" >&2; exit 1; }
+supabase db push --password "$DB_PASS" --yes >/dev/null 2>&1 || { msg "$MSG_SELLF_MIGRATION_FAILED" "supabase db push" >&2; exit 1; }
+
+# ---------- Step 7: First deploy ----------
+echo "[7/9] Building + deploying to Netlify (this takes ~1 minute)…"
 DEPLOY_OUT=$(netlify deploy --build --prod 2>&1)
 echo "$DEPLOY_OUT" | grep -E "Production URL|Build completed" | head -3 | sed 's/^/      /'
-
-# ---------- Step 7: Apply Supabase migrations ----------
-echo "[7/9] Applying database migrations…"
-supabase link --project-ref "$PROJECT_REF" --password "$DB_PASS" > /dev/null 2>&1
-supabase db push --password "$DB_PASS" --yes > /dev/null
 
 # ---------- Step 8: Create Stripe webhook + swap secret ----------
 echo "[8/9] Creating Stripe webhook + replacing placeholder…"

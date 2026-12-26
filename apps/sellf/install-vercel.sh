@@ -243,17 +243,18 @@ set_env APP_ENCRYPTION_KEY            "$APP_ENCRYPTION_KEY"
 set_env LOGINWALL_SECRET              "$LOGINWALL_SECRET"
 [ -z "$SELLF_ADMIN_EMAIL" ] || set_env SELLF_ADMIN_EMAIL "$SELLF_ADMIN_EMAIL"
 
-# ---------- Step 6: First deploy ----------
-echo "[6/9] Deploying to Vercel (this takes ~3 minutes)…"
+# ---------- Step 6: Apply Supabase migrations ----------
+echo "[6/9] Applying database migrations…"
+cd ..
+supabase link --project-ref "$PROJECT_REF" --password "$DB_PASS" >/dev/null 2>&1 || { msg "$MSG_SELLF_MIGRATION_FAILED" "supabase link" >&2; exit 1; }
+supabase db push --password "$DB_PASS" --yes >/dev/null 2>&1 || { msg "$MSG_SELLF_MIGRATION_FAILED" "supabase db push" >&2; exit 1; }
+cd admin-panel
+
+# ---------- Step 7: First deploy ----------
+echo "[7/9] Deploying to Vercel (this takes ~3 minutes)…"
 DEPLOY_OUT=$(vercel --prod --yes 2>&1)
 DEPLOY_URL=$(echo "$DEPLOY_OUT" | grep -oE "https://[^\"]+vercel.app" | head -1)
 [ -z "$DEPLOY_URL" ] && { echo "❌ Could not parse deploy URL."; echo "$DEPLOY_OUT"; exit 1; }
-
-# ---------- Step 7: Apply Supabase migrations ----------
-echo "[7/9] Applying database migrations…"
-cd "$REPO_PATH"
-supabase link --project-ref "$PROJECT_REF" --password "$DB_PASS" > /dev/null 2>&1
-supabase db push --password "$DB_PASS" --yes > /dev/null
 
 # ---------- Step 8: Create Stripe webhook + swap secret ----------
 echo "[8/9] Creating Stripe webhook + replacing placeholder…"
@@ -272,7 +273,6 @@ WH=$(stripe webhook_endpoints create \
 WH_ID=$(echo "$WH" | jq -r .id)
 WH_SECRET=$(echo "$WH" | jq -r .secret)
 
-cd "$REPO_PATH/admin-panel"
 yes y | vercel env rm STRIPE_WEBHOOK_SECRET production --yes > /dev/null
 set_env STRIPE_WEBHOOK_SECRET "$WH_SECRET"
 vercel --prod --yes > /dev/null

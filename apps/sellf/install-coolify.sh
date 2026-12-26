@@ -376,8 +376,18 @@ set_env LOGINWALL_SECRET              "$LOGINWALL_SECRET"
 set_env PORT                          "3000"
 [ -z "$SELLF_ADMIN_EMAIL" ] || set_env SELLF_ADMIN_EMAIL "$SELLF_ADMIN_EMAIL"
 
-# ---------- Step 9: Trigger deploy + wait ----------
-echo "[9/11] Triggering deploy (build typically takes 5–10 minutes)…"
+# ---------- Step 9: Apply migrations + trigger deploy + wait ----------
+msg "$MSG_SELLF_COOLIFY_PREPARE"
+if [ "$SKIP_SUPABASE" = "0" ]; then
+    (
+        cd "$REPO_PATH"
+        supabase link --project-ref "$PROJECT_REF" --password "$DB_PASS" >/dev/null 2>&1 || { msg "$MSG_SELLF_MIGRATION_FAILED" "supabase link" >&2; exit 1; }
+        supabase db push --password "$DB_PASS" --yes >/dev/null 2>&1 || { msg "$MSG_SELLF_MIGRATION_FAILED" "supabase db push" >&2; exit 1; }
+    )
+else
+    echo "        Skipping db push — migrations expected to be applied already."
+fi
+
 curl -s -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_BASE/api/v1/deploy?uuid=$APP_UUID&force=true" >/dev/null
 
 # Wait for build container to disappear
@@ -392,15 +402,8 @@ for i in $(seq 1 60); do
 done
 [ "$i" = "60" ] && echo "        ⚠️  build is taking longer than 15 min — check Coolify UI manually."
 
-# ---------- Step 10: Apply migrations + Stripe webhook ----------
-echo "[10/11] Applying database migrations + Stripe webhook…"
-if [ "$SKIP_SUPABASE" = "0" ]; then
-    supabase link --project-ref "$PROJECT_REF" --password "$DB_PASS" > /dev/null 2>&1
-    supabase db push --password "$DB_PASS" --yes > /dev/null
-else
-    echo "        Skipping db push — migrations expected to be applied already."
-fi
-
+# ---------- Step 10: Stripe webhook ----------
+msg "$MSG_SELLF_COOLIFY_WEBHOOK"
 WH=$(stripe webhook_endpoints create \
     --url="${SITE_URL}/api/webhooks/stripe" \
     --enabled-events="checkout.session.completed" \
