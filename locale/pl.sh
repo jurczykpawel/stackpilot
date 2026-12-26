@@ -1568,3 +1568,12 @@ MSG_ASH_AGENT_READY_HEADER="Dodaję brakujące pliki dla agentów (%s)"
 MSG_ASH_AGENT_READY_REMINDER="Sprawdź llms.txt i sitemap.xml. Dodaj linki kanoniczne i JSON-LD do HTML."
 MSG_DOM_CFLOCK_FAILED="Test Cloudflare nie powiódł się. Przywracam poprzednią konfigurację."
 MSG_DOM_CFLOCK_FETCH="Nie udało się odświeżyć zakresów Cloudflare. Konfiguracja pozostaje bez zmian."
+
+MSG_UA_USAGE='Użycie: update-all.sh [--ssh=ALIAS] [--only=a,b] [--skip=c,d] [--yes]'
+MSG_UA_LOG='Log lokalny: %s'
+MSG_UA_PLAN='Plan dla %s (wykonaj z --yes)'
+MSG_UA_BEFORE='Przed aktualizacją %s'
+MSG_UA_FAILED='Przerwano na %s. Sprawdź stan przed ponowną próbą.'
+MSG_UA_DONE='Ukończono: %s'
+MSG_UA_INVALID='Nieprawidłowy wpis na liście: %s'
+MSG_UA_LOCAL='Aby wskazać alias SSH, uruchom skrypt na swoim komputerze.'

@@ -1569,3 +1569,12 @@ MSG_ASH_AGENT_READY_HEADER="Adding missing agent files (%s)"
 MSG_ASH_AGENT_READY_REMINDER="Review llms.txt and sitemap.xml. Add canonical links and JSON-LD to your HTML."
 MSG_DOM_CFLOCK_FAILED="Cloudflare check failed. Restoring previous configuration."
 MSG_DOM_CFLOCK_FETCH="Cannot refresh Cloudflare ranges. Configuration unchanged."
+
+MSG_UA_USAGE='Usage: update-all.sh [--ssh=ALIAS] [--only=a,b] [--skip=c,d] [--yes]'
+MSG_UA_LOG='Local log: %s'
+MSG_UA_PLAN='Plan for %s (apply with --yes)'
+MSG_UA_BEFORE='Before updating %s'
+MSG_UA_FAILED='Stopped at %s. Check its state before retrying.'
+MSG_UA_DONE='Completed: %s'
+MSG_UA_INVALID='Invalid inventory entry: %s'
+MSG_UA_LOCAL='Run from your computer to target an SSH alias.'
