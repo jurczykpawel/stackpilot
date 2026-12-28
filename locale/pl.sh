@@ -196,7 +196,7 @@ MSG_EXEC_FAILED="${RED}❌ Instalacja NIEUDANA! Sprawdź błędy powyżej.${NC}"
 # =============================================================================
 
 MSG_SELLF_DB_PREP="🗄️  Przygotowanie bazy danych..."
-MSG_SELLF_DB_PREP_FAILED="${YELLOW}⚠️  Nie udało się przygotować bazy - możesz uruchomić później:${NC}"
+MSG_SELLF_DB_PREP_FAILED="${RED}❌ Wdrożenie zatrzymane z powodu błędu migracji bazy danych. Pliki aplikacji pozostały na serwerze. Ponów migracje poniższym poleceniem${NC}"
 MSG_SELLF_DB_SCRIPT_MISSING="${YELLOW}⚠️  Brak skryptu przygotowania bazy${NC}"
 MSG_SELLF_PARTIAL_CONFIG="${YELLOW}⚠️  Częściowa konfiguracja Supabase${NC}"
 
@@ -648,7 +648,11 @@ MSG_SELLF_STRIPE_COLLECTED="${GREEN}✅ Klucze Stripe zebrane${NC}"
 MSG_SELLF_STRIPE_SKIPPED="⏭️  Pominięto — możesz skonfigurować Stripe w panelu po instalacji."
 
 # sellf_show_post_install_reminders
-MSG_SELLF_POST_ADMIN="👤 Otwórz %s — pierwszy użytkownik zostanie adminem"
+MSG_SELLF_POST_ADMIN="👤 Otwórz %s — administratorem zostaje konto z adresu podanego przy instalacji; bez adresu pierwsze konto z potwierdzonym adresem"
+MSG_SELLF_ADMIN_EMAIL_PROMPT="Adres administratora sklepu (Enter = pomiń)"
+MSG_SELLF_ADMIN_EMAIL_INVALID="❌ Podaj pełny adres, np. ania@sklep.pl"
+MSG_SELLF_ADMIN_EMAIL_MISSING="⚠️  Brak adresu administratora sklepu: administratorem zostanie pierwsze konto z potwierdzonym adresem. Zarejestruj się zaraz po instalacji albo ustaw SELLF_ADMIN_EMAIL."
+MSG_SELLF_ADMIN_EMAIL_KEPT="ℹ️  Adres administratora jest już ustawiony i zostaje: %s"
 MSG_SELLF_POST_WEBHOOK="${YELLOW}💳 Stripe Webhook:${NC}"
 MSG_SELLF_POST_WH_STEP1="   1. Otwórz: https://dashboard.stripe.com/webhooks"
 MSG_SELLF_POST_WH_STEP2="   2. Dodaj endpoint: %s/api/webhooks/stripe"
@@ -1583,3 +1587,9 @@ MSG_UA_COMPLETED='Ukończono: %s'
 MSG_UA_INVALID='Nieprawidłowy wpis na liście: %s'
 MSG_UA_LOCAL='Aby wskazać alias SSH, uruchom skrypt na swoim komputerze.'
 MSG_UA_MANUAL='ręcznie'
+MSG_SELLF_MIGRATION_FAILED="❌ Polecenie %s nie powiodło się, więc sklep nie został opublikowany."
+MSG_SELLF_COOLIFY_PREPARE="[9/11] Przygotowanie bazy i uruchomienie wdrożenia (budowanie trwa zwykle 5–10 minut)…"
+MSG_SELLF_COOLIFY_WEBHOOK="[10/11] Tworzenie webhooka Stripe i podmiana tymczasowego sekretu…"
+MSG_CFO_ZONE_OPT_IN="  --zone-settings  Zastosuj poniższe ustawienia do wszystkich hostów strefy (domyślnie wyłączone)"
+MSG_CFO_PREVIOUS="   Poprzednia wartość %s to %s"
+MSG_CFO_READ_FAILED="   Nie można odczytać %s. Pomijam ustawienie."

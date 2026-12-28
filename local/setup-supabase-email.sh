@@ -107,7 +107,9 @@ CONFIG_JSON=$(jq -n \
         smtp_user: $user,
         smtp_pass: $pass,
         smtp_admin_email: $email,
-        smtp_sender_name: $name
+        smtp_sender_name: $name,
+        mailer_otp_length: 10,
+        mailer_otp_exp: 1800
     }')
 
 # Send to API
@@ -132,6 +134,10 @@ echo ""
 echo "📮 Settings:"
 echo "   Host: $SMTP_HOST:$SMTP_PORT"
 echo "   Sender: $SMTP_SENDER_NAME <$SMTP_SENDER_EMAIL>"
+echo "   Sign-in code: 10 digits, valid for 1800 seconds"
+echo ""
+echo "🔐 Next step: enable CAPTCHA in Supabase Auth (Turnstile or hCaptcha)"
+echo "   with the same key as in the shop."
 echo ""
 
 if [[ "$SMTP_HOST" == *"gmail"* ]]; then

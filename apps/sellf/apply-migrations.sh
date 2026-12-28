@@ -21,9 +21,37 @@
 #        afterwards is unreadable, malformed or shows only some versions
 #
 # Env:
-#   INSTANCE - instance name -> /opt/stacks/sellf-<INSTANCE> (fallback: first sellf-*)
+#   INSTANCE - instance name -> /opt/stacks/sellf-<INSTANCE> (otherwise require a unique installation)
 #
 # Requires on the server: python3, curl.
+
+find_dir() {
+  local name="$1" dir found=""
+  for dir in /opt/stacks/sellf /opt/stacks/sellf-* /root/sellf /root/sellf-*; do
+    [ -d "$dir/admin-panel" ] || continue
+    [ -z "$name" ] || [ "${dir##*/}" = "sellf-$name" ] || continue
+    if [ -n "$found" ]; then
+      echo "Ambiguous Sellf installation. Specify --instance or --domain." >&2
+      return 1
+    fi
+    found="$dir"
+  done
+  if [ -z "$found" ]; then
+    echo "No Sellf installation found for ${name:-the requested instance}" >&2
+    return 1
+  fi
+  echo "$found"
+}
+
+# The standalone runner is also the source of the lookup used over SSH.
+sellf_remote_dir() {
+  local name="$1"
+  [[ $name =~ ^[a-zA-Z0-9._-]*$ ]] || { echo "Invalid Sellf instance" >&2; return 1; }
+  server_exec "$(declare -f find_dir)
+find_dir '$name'"
+}
+
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ "${BASH_SOURCE[0]}" != "$0" ]; then return 0; fi
 
 set -euo pipefail
 
@@ -34,21 +62,6 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC
 # ---------------------------------------------------------------------------
 # 1. Locate the instance directory
 # ---------------------------------------------------------------------------
-find_dir() {
-  local name="$1"
-  if [ -n "$name" ] && [ -d "/opt/stacks/sellf-$name" ]; then
-    echo "/opt/stacks/sellf-$name"
-  elif [ -n "$name" ] && [ -d "/root/sellf-$name" ]; then
-    echo "/root/sellf-$name"
-  elif ls -d /opt/stacks/sellf-* >/dev/null 2>&1; then
-    ls -d /opt/stacks/sellf-* | head -1
-  elif [ -d /opt/stacks/sellf ]; then
-    echo "/opt/stacks/sellf"
-  elif ls -d /root/sellf-* >/dev/null 2>&1; then
-    ls -d /root/sellf-* | head -1
-  fi
-}
-
 D="$(find_dir "$INSTANCE")"
 if [ -z "$D" ] || [ ! -d "$D" ]; then
   echo -e "${RED}❌ No Sellf instance directory found (looked for sellf-${INSTANCE:-*})${NC}" >&2

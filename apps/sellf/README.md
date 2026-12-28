@@ -43,7 +43,7 @@ git clone https://github.com/jurczykpawel/sellf.git ~/sellf
 **Each new Sellf store (5 minutes):**
 
 ```bash
-./apps/sellf/install-vercel.sh --repo-path ~/sellf
+./apps/sellf/install-vercel.sh --repo-path ~/sellf --admin-email you@example.com
 # Script will ask for your Stripe test keys, then do everything itself.
 ```
 
@@ -74,6 +74,7 @@ Coolify has two flavors and the installer supports both.
 ```bash
 ./apps/sellf/install-coolify.sh \
     --ssh-host my-vps \
+    --admin-email you@example.com \
     --repo-path ~/sellf
 ```
 
@@ -84,6 +85,7 @@ Coolify has two flavors and the installer supports both.
     --coolify-cloud \
     --coolify-token <your-api-token-from-coolify-UI> \
     --server-uuid   <uuid-of-server-already-connected> \
+    --admin-email   you@example.com \
     --repo-path ~/sellf
 ```
 
@@ -119,10 +121,11 @@ The rest of this document is about `install.sh`, the original installer that tar
 
 ```bash
 # Cloud Supabase + Cloudflare domain (interactive setup)
-./local/deploy.sh sellf --ssh=ALIAS --domain-type=cloudflare --domain=shop.example.com
+./local/deploy.sh sellf --ssh=ALIAS --domain-type=cloudflare --domain=shop.example.com \
+    --admin-email=you@example.com
 
 # Cloud Supabase (automated, requires prior setup-sellf-config.sh)
-./local/deploy.sh sellf --ssh=ALIAS --yes
+./local/deploy.sh sellf --ssh=ALIAS --yes --admin-email=you@example.com
 
 # Local self-hosted Supabase (deploy supabase first, then sellf)
 ./local/deploy.sh supabase --ssh=ALIAS --domain-type=local --yes
@@ -215,7 +218,8 @@ What `deploy.sh` does about it depends on who manages the Supabase stack:
 ## After Installation
 
 1. Open `https://shop.example.com`
-2. Register — the **first registered user gets admin access**
+2. Register — the **account with the email given during installation becomes admin**
+   (`--admin-email=` / `SELLF_ADMIN_EMAIL`); without one, the first account with a confirmed email
 3. Configure Stripe in the admin panel (or set up webhooks now):
    - Webhook URL: `https://shop.example.com/api/webhooks/stripe`
    - One-time payment events: `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`

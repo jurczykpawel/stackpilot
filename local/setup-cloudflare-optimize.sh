@@ -4,7 +4,7 @@
 # Sets optimal Cloudflare settings for domains on the VPS
 # Author: Paweł (Lazy Engineer)
 #
-# Zone settings (universal):
+# Zone settings (--zone-settings only):
 #   - SSL: Full (Caddy auto-generates certificate via Let's Encrypt)
 #   - Brotli: ON
 #   - Always HTTPS: ON
@@ -34,9 +34,13 @@ CONFIG_FILE="$HOME/.config/cloudflare/config"
 # Parse arguments
 FULL_DOMAIN=""
 APP_TYPE=""
+ZONE_SETTINGS=false
+SHOW_HELP=false
 
 for arg in "$@"; do
     case "$arg" in
+        --zone-settings) ZONE_SETTINGS=true ;;
+        --help|-h) SHOW_HELP=true ;;
         --app=*) APP_TYPE="${arg#--app=}" ;;
         -*)
             msg "$MSG_CFO_UNKNOWN_APP" "$arg"
@@ -46,10 +50,10 @@ for arg in "$@"; do
     esac
 done
 
-if [ -z "$FULL_DOMAIN" ]; then
-    echo "Usage: $0 <domain> [--app=wordpress|nextjs]"
+if [ -z "$FULL_DOMAIN" ] || $SHOW_HELP; then
+    echo "Usage: $0 <domain> [--zone-settings] [--app=wordpress|nextjs]"
     echo ""
-    echo "Optimizes Cloudflare settings for a domain:"
+    msg "$MSG_CFO_ZONE_OPT_IN"
     echo "  - SSL Full (Caddy auto-cert)"
     echo "  - Brotli compression"
     echo "  - Always HTTPS, HTTP/2, HTTP/3"
@@ -68,6 +72,7 @@ if [ -z "$FULL_DOMAIN" ]; then
     echo "  $0 next.mydomain.com --app=nextjs"
     echo ""
     echo "Requires: ./local/setup-cloudflare.sh"
+    $SHOW_HELP && exit 0
     exit 1
 fi
 
@@ -139,6 +144,14 @@ set_zone_setting() {
     local VALUE="$2"
     local DISPLAY_NAME="$3"
 
+    local PREVIOUS
+    if ! PREVIOUS=$(curl -fsS "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/settings/$SETTING" \
+        -H "Authorization: Bearer $CF_API_TOKEN" |
+        jq -er 'select(.success == true) | .result.value // empty'); then
+        msg "$MSG_CFO_READ_FAILED" "$SETTING"
+        return 0
+    fi
+    msg "$MSG_CFO_PREVIOUS" "$SETTING" "$PREVIOUS"
     echo -n "   $DISPLAY_NAME... "
 
     RESPONSE=$(curl -s -X PATCH "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/settings/$SETTING" \
@@ -161,29 +174,31 @@ set_zone_setting() {
 # ZONE SETTINGS
 # =============================================================================
 
-msg "$MSG_CFO_ZONE_SETTINGS"
+if $ZONE_SETTINGS; then
+    msg "$MSG_CFO_ZONE_SETTINGS"
 
-# SSL Full - Caddy auto-generates certificate (Let's Encrypt)
-# Don't use Flexible — it breaks other subdomains/servers in the same zone
-set_zone_setting "ssl" '"full"' "SSL Full"
+    # SSL Full - Caddy auto-generates certificate (Let's Encrypt)
+    # Don't use Flexible — it breaks other subdomains/servers in the same zone
+    set_zone_setting "ssl" '"full"' "SSL Full"
 
-# Brotli - better compression
-set_zone_setting "brotli" '"on"' "Brotli"
+    # Brotli - better compression
+    set_zone_setting "brotli" '"on"' "Brotli"
 
-# Always HTTPS
-set_zone_setting "always_use_https" '"on"' "Always HTTPS"
+    # Always HTTPS
+    set_zone_setting "always_use_https" '"on"' "Always HTTPS"
 
-# Minimum TLS 1.2
-set_zone_setting "min_tls_version" '"1.2"' "Min TLS 1.2"
+    # Minimum TLS 1.2
+    set_zone_setting "min_tls_version" '"1.2"' "Min TLS 1.2"
 
-# Early Hints - faster loading
-set_zone_setting "early_hints" '"on"' "Early Hints"
+    # Early Hints - faster loading
+    set_zone_setting "early_hints" '"on"' "Early Hints"
 
-# HTTP/2
-set_zone_setting "http2" '"on"' "HTTP/2"
+    # HTTP/2
+    set_zone_setting "http2" '"on"' "HTTP/2"
 
-# HTTP/3 (QUIC)
-set_zone_setting "http3" '"on"' "HTTP/3"
+    # HTTP/3 (QUIC)
+    set_zone_setting "http3" '"on"' "HTTP/3"
+fi
 
 echo ""
 
@@ -417,26 +432,30 @@ if [ "$PERMISSION_ERRORS" -gt 0 ]; then
     msg "$MSG_CFO_PERM_ERRORS"
     echo ""
     msg "$MSG_CFO_PERM_FIX"
-    msg "$MSG_CFO_PERM_ZONE_SETTINGS"
+    $ZONE_SETTINGS && msg "$MSG_CFO_PERM_ZONE_SETTINGS"
     if [ -n "$APP_TYPE" ]; then
         msg "$MSG_CFO_PERM_CACHE" "$APP_TYPE"
     fi
     echo ""
     msg "$MSG_CFO_PERM_LINK"
-    msg "$MSG_CFO_PERM_MANUAL"
-    msg "$MSG_CFO_PERM_SSL"
-    msg "$MSG_CFO_PERM_BROTLI"
+    if $ZONE_SETTINGS; then
+        msg "$MSG_CFO_PERM_MANUAL"
+        msg "$MSG_CFO_PERM_SSL"
+        msg "$MSG_CFO_PERM_BROTLI"
+    fi
     echo ""
 else
     msg "$MSG_CFO_DONE"
     echo ""
-    msg "$MSG_CFO_SUMMARY"
-    msg "$MSG_CFO_SUM_SSL"
-    msg "$MSG_CFO_SUM_BROTLI"
-    msg "$MSG_CFO_SUM_HTTPS"
-    msg "$MSG_CFO_SUM_TLS"
-    msg "$MSG_CFO_SUM_HTTP"
-    msg "$MSG_CFO_SUM_HINTS"
+    if $ZONE_SETTINGS || [ "$CACHE_RULE_OK" = true ]; then msg "$MSG_CFO_SUMMARY"; fi
+    if $ZONE_SETTINGS; then
+        msg "$MSG_CFO_SUM_SSL"
+        msg "$MSG_CFO_SUM_BROTLI"
+        msg "$MSG_CFO_SUM_HTTPS"
+        msg "$MSG_CFO_SUM_TLS"
+        msg "$MSG_CFO_SUM_HTTP"
+        msg "$MSG_CFO_SUM_HINTS"
+    fi
     if [ "$CACHE_RULE_OK" = true ]; then
         case "$APP_TYPE" in
             wordpress)

@@ -197,7 +197,7 @@ MSG_EXEC_FAILED="${RED}❌ Installation FAILED! Check errors above.${NC}"
 # =============================================================================
 
 MSG_SELLF_DB_PREP="🗄️  Preparing database..."
-MSG_SELLF_DB_PREP_FAILED="${YELLOW}⚠️  Failed to prepare database - you can run later:${NC}"
+MSG_SELLF_DB_PREP_FAILED="${RED}❌ Deployment stopped because database migrations failed. The application files remain on the server. Retry migrations with the following command${NC}"
 MSG_SELLF_DB_SCRIPT_MISSING="${YELLOW}⚠️  Missing database preparation script${NC}"
 MSG_SELLF_PARTIAL_CONFIG="${YELLOW}⚠️  Partial Supabase configuration${NC}"
 
@@ -649,7 +649,11 @@ MSG_SELLF_STRIPE_COLLECTED="${GREEN}✅ Stripe keys collected${NC}"
 MSG_SELLF_STRIPE_SKIPPED="⏭️  Skipped - you can configure Stripe in the panel after installation."
 
 # sellf_show_post_install_reminders
-MSG_SELLF_POST_ADMIN="👤 Open %s - the first user will become admin"
+MSG_SELLF_POST_ADMIN="👤 Open %s - the account with the email given during installation becomes admin; without one, the first account with a confirmed email"
+MSG_SELLF_ADMIN_EMAIL_PROMPT="Shop administrator email (Enter to skip)"
+MSG_SELLF_ADMIN_EMAIL_INVALID="❌ Enter a full address, e.g. anna@shop.com"
+MSG_SELLF_ADMIN_EMAIL_MISSING="⚠️  No shop administrator email: the first account with a confirmed email becomes admin. Register right after installation or set SELLF_ADMIN_EMAIL."
+MSG_SELLF_ADMIN_EMAIL_KEPT="ℹ️  The administrator email is already configured and stays: %s"
 MSG_SELLF_POST_WEBHOOK="${YELLOW}💳 Stripe Webhook:${NC}"
 MSG_SELLF_POST_WH_STEP1="   1. Open: https://dashboard.stripe.com/webhooks"
 MSG_SELLF_POST_WH_STEP2="   2. Add endpoint: %s/api/webhooks/stripe"
@@ -1584,3 +1588,9 @@ MSG_UA_COMPLETED='Completed: %s'
 MSG_UA_INVALID='Invalid inventory entry: %s'
 MSG_UA_LOCAL='Run from your computer to target an SSH alias.'
 MSG_UA_MANUAL='manual'
+MSG_SELLF_MIGRATION_FAILED="❌ The %s command failed, so the shop was not deployed."
+MSG_SELLF_COOLIFY_PREPARE="[9/11] Preparing database and triggering deploy (build typically takes 5–10 minutes)…"
+MSG_SELLF_COOLIFY_WEBHOOK="[10/11] Creating Stripe webhook + replacing placeholder…"
+MSG_CFO_ZONE_OPT_IN="  --zone-settings  Apply these settings to every hostname in the zone (off by default)"
+MSG_CFO_PREVIOUS="   %s previously had value %s"
+MSG_CFO_READ_FAILED="   Cannot read %s. Skipping this setting."

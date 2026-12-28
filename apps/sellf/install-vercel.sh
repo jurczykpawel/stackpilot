@@ -29,6 +29,9 @@
 #   SUPABASE_REGION    — Default: eu-central-1
 #   STRIPE_SK          — sk_test_...  (the script can read STRIPE_SK from env
 #                        or from --stripe-sk; otherwise it prompts)
+#   SELLF_ADMIN_EMAIL  — shop administrator (or --admin-email). That account
+#                        becomes admin; without it the first account with a
+#                        confirmed email does.
 #   STRIPE_PK          — pk_test_...  (same — env or --stripe-pk or prompt)
 #
 # Supabase modes:
@@ -65,6 +68,7 @@ while [ $# -gt 0 ]; do
         --supabase-region) SUPABASE_REGION="$2"; shift 2 ;;
         --stripe-sk)       STRIPE_SK="$2"; shift 2 ;;
         --stripe-pk)       STRIPE_PK="$2"; shift 2 ;;
+        --admin-email)     SELLF_ADMIN_EMAIL="$2"; shift 2 ;;
         --repo-path)       REPO_PATH="$2"; shift 2 ;;
         --skip-supabase)   SKIP_SUPABASE=1; shift ;;
         --supabase-url)    SB_URL_IN="$2"; shift 2 ;;
@@ -80,6 +84,10 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/../../lib/i18n.sh"
+source "$SCRIPT_DIR/release-verify.sh"
+sellf_resolve_admin_email || exit 1
 PROJECT_NAME="${PROJECT_NAME:-sellf-$(date +%s)}"
 SUPABASE_REGION="${SUPABASE_REGION:-eu-central-1}"
 REPO_PATH="${REPO_PATH:-$(pwd)}"
@@ -133,6 +141,8 @@ if [ -z "$STRIPE_SK" ] || [ -z "$STRIPE_PK" ]; then
 fi
 case "$STRIPE_SK" in sk_test_*) ;; *) echo "❌ STRIPE_SK must start with sk_test_"; exit 1 ;; esac
 case "$STRIPE_PK" in pk_test_*) ;; *) echo "❌ STRIPE_PK must start with pk_test_"; exit 1 ;; esac
+if [ -z "$SELLF_ADMIN_EMAIL" ] && [ -t 0 ]; then sellf_resolve_admin_email true || exit 1; fi
+[ -n "$SELLF_ADMIN_EMAIL" ] || sellf_warn_admin_email
 
 # Supabase org (only needed when creating a project)
 if [ "$SKIP_SUPABASE" = "0" ] && [ -z "$SUPABASE_ORG_ID" ]; then
@@ -211,7 +221,7 @@ curl -s -X PATCH "https://api.vercel.com/v9/projects/$PROJECT_ID?teamId=$TEAM_ID
 vercel project protection disable "$PROJECT_NAME" --sso > /dev/null 2>&1 || true
 
 # ---------- Step 5: Set env vars ----------
-echo "[5/9] Setting 11 environment variables…"
+echo "[5/9] Setting environment variables…"
 SITE_URL="https://${PROJECT_NAME}.vercel.app"
 
 set_env() {
@@ -231,18 +241,20 @@ set_env CHECKOUT_BINDING_SECRET       "$CHECKOUT_BINDING_SECRET"
 set_env TRUSTED_PROXY                 "true"
 set_env APP_ENCRYPTION_KEY            "$APP_ENCRYPTION_KEY"
 set_env LOGINWALL_SECRET              "$LOGINWALL_SECRET"
+[ -z "$SELLF_ADMIN_EMAIL" ] || set_env SELLF_ADMIN_EMAIL "$SELLF_ADMIN_EMAIL"
 
-# ---------- Step 6: First deploy ----------
-echo "[6/9] Deploying to Vercel (this takes ~3 minutes)…"
+# ---------- Step 6: Apply Supabase migrations ----------
+echo "[6/9] Applying database migrations…"
+cd ..
+supabase link --project-ref "$PROJECT_REF" --password "$DB_PASS" >/dev/null 2>&1 || { msg "$MSG_SELLF_MIGRATION_FAILED" "supabase link" >&2; exit 1; }
+supabase db push --password "$DB_PASS" --yes >/dev/null 2>&1 || { msg "$MSG_SELLF_MIGRATION_FAILED" "supabase db push" >&2; exit 1; }
+cd admin-panel
+
+# ---------- Step 7: First deploy ----------
+echo "[7/9] Deploying to Vercel (this takes ~3 minutes)…"
 DEPLOY_OUT=$(vercel --prod --yes 2>&1)
 DEPLOY_URL=$(echo "$DEPLOY_OUT" | grep -oE "https://[^\"]+vercel.app" | head -1)
 [ -z "$DEPLOY_URL" ] && { echo "❌ Could not parse deploy URL."; echo "$DEPLOY_OUT"; exit 1; }
-
-# ---------- Step 7: Apply Supabase migrations ----------
-echo "[7/9] Applying database migrations…"
-cd "$REPO_PATH"
-supabase link --project-ref "$PROJECT_REF" --password "$DB_PASS" > /dev/null 2>&1
-supabase db push --password "$DB_PASS" --yes > /dev/null
 
 # ---------- Step 8: Create Stripe webhook + swap secret ----------
 echo "[8/9] Creating Stripe webhook + replacing placeholder…"
@@ -261,7 +273,6 @@ WH=$(stripe webhook_endpoints create \
 WH_ID=$(echo "$WH" | jq -r .id)
 WH_SECRET=$(echo "$WH" | jq -r .secret)
 
-cd "$REPO_PATH/admin-panel"
 yes y | vercel env rm STRIPE_WEBHOOK_SECRET production --yes > /dev/null
 set_env STRIPE_WEBHOOK_SECRET "$WH_SECRET"
 vercel --prod --yes > /dev/null
