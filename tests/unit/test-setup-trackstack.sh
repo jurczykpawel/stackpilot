@@ -204,7 +204,7 @@ test_clones_the_pinned_version_once() {
     local code=0
     run_setup TRACKSTACK_DIR= > /dev/null || code=$?
     assert_eq 0 "$code" "succeeds"
-    assert_contains "$(cat "$CALLS")" "git clone --depth 1 --branch v1.0.0 https://github.com/jurczykpawel/trackstack.git" "pinned tag"
+    assert_contains "$(cat "$CALLS")" "git clone --depth 1 --branch v1.1.0 https://github.com/jurczykpawel/trackstack.git" "pinned tag"
     assert_eq 2 "$(grep -c '^ci ' "$CALLS")" "both npm ci"
     run_setup TRACKSTACK_DIR= > /dev/null
     assert_eq 1 "$(grep -c '^git ' "$CALLS")" "second run reuses the clone"

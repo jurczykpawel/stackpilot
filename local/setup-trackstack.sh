@@ -20,7 +20,7 @@ source "$REPO_ROOT/lib/i18n.sh"
 source "$REPO_ROOT/lib/cli-parser.sh"
 source "$REPO_ROOT/lib/server-exec.sh"
 
-TRACKSTACK_VERSION="v1.0.0"
+TRACKSTACK_VERSION="v1.1.0"
 TRACKSTACK_REPO="https://github.com/jurczykpawel/trackstack.git"
 
 show_help() { msg "$MSG_TSK_USAGE"; }
