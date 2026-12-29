@@ -38,7 +38,7 @@ docker compose exec consent node server.mjs decisions '<consentId>'
 docker compose exec consent node server.mjs erase '<consentId>'
 ```
 
-The database is not part of this install's backup: copy it as a separate step, see `docs/client-setup.md` §4a of TrackStack.
+The install sets up no backup of the database: that is a separate step, see `docs/client-setup.md` §4a of TrackStack.
 
 ## Configuration on the server
 
