@@ -2,6 +2,12 @@
 
 User-facing changes to StackPilot. Entries are dated; the project follows the `main` branch.
 
+## 2026-12-29
+
+### Changed
+
+- **Dry run lists variable names:** `local/deploy.sh --dry-run` shows which variables the installer gets without their values. `DEPLOY_SSH_ALIAS`, `DOMAIN` and `PORT` keep their values.
+
 ## 2026-12-26
 
 ### Changed

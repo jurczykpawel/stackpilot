@@ -138,10 +138,10 @@ test_deploy_rejects_bad_address_without_connecting() {
 
 test_deploy_passes_the_address_to_the_installer() {
     SUPABASE_URL=https://x.supabase.co SUPABASE_ANON_KEY=a SUPABASE_SERVICE_KEY=s \
-        run_deploy --admin-email=Ania@Sklep.pl --domain-type=local --yes --dry-run
-    assert_eq "0" "$RC"
-    # the dry-run line carries %q-escaped bytes, so match it byte by byte
-    assert_contains "$(printf '%s' "$OUT" | LC_ALL=C grep -ao "SELLF_ADMIN_EMAIL='[^']*'")" "SELLF_ADMIN_EMAIL='ania@sklep.pl'"
+        run_deploy --admin-email=Ania@Sklep.pl --domain-type=local --yes
+    # what the installer gets: the command sent over ssh (%q bytes, so match byte by byte)
+    assert_eq "SELLF_ADMIN_EMAIL='ania@sklep.pl'" \
+        "$(LC_ALL=C grep -ao "SELLF_ADMIN_EMAIL='[^']*'" "$CALLS" | head -1)"
 }
 
 # =============================================================================

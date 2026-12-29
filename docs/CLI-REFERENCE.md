@@ -214,13 +214,13 @@ Requires all values upfront. Missing values result in an error.
 
 ### --dry-run Mode
 
-Shows what would be done without executing.
+Shows what would be done without executing. The variables passed to the installer are listed by name; only `DEPLOY_SSH_ALIAS`, `DOMAIN` and `PORT` are shown with their values.
 
 ```bash
 ./local/deploy.sh n8n --ssh=vps --dry-run
 # [dry-run] Simulating execution:
-#   scp apps/n8n/install.sh vps:/tmp/stackpilot-deploy-123.sh
-#   ssh -t vps "export DB_HOST=... ; bash '/tmp/stackpilot-deploy-123.sh'"
+#   scp apps/n8n/install.sh vps:/tmp/sp-deploy-123.sh
+#   ssh -t vps "export DEPLOY_SSH_ALIAS='vps' DOMAIN='n8n.example.com' DB_SOURCE DB_HOST DB_PORT DB_NAME DB_SCHEMA DB_USER DB_PASS DOMAIN_TYPE; bash '/tmp/sp-deploy-123.sh'"
 ```
 
 ---
