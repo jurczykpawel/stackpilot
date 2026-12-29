@@ -97,18 +97,31 @@ if [ -n "$SERVERS" ]; then
     fi
 fi
 
-# Everything the server must have is checked before anything is published
+# New container IDs are assigned by publish, so the first build must wait.
+HOSTS=""
 if [ "$HOSTING" = server ]; then
-    build_hosts
-    HOSTS=$(ls "$INSTANCE/dist/hosts" | tr '\n' ' ')
+    HOSTS=$(node -e '
+const fs = require("fs"), dir = process.argv[1] + "/brands/";
+const hosts = fs.readdirSync(dir).filter(f => f.endsWith(".json"))
+    .flatMap(f => JSON.parse(fs.readFileSync(dir + f, "utf8")).groups || [])
+    .flatMap(g => g.sites).flatMap(s => s.hosts);
+if (hosts.some(h => typeof h !== "string" || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h))) process.exit(1);
+console.log([...new Set(hosts)].join(" "));
+' "$INSTANCE")
+fi
+if [ -n "$HOSTS" ]; then
+    REPLACE=no
+    [ "${CONSENT_REPLACE_INSTANCE:-}" != yes ] || REPLACE=yes
     CHECK_CODE=0
-    FOUND=$(server_exec "REPLACE=$([ "${CONSENT_REPLACE_INSTANCE:-}" != yes ] || echo yes) bash -s -- check $HOSTS" \
+    FOUND=$(server_exec "REPLACE=$REPLACE bash -s -- check $HOSTS" \
         < "$REPO_ROOT/system/consent-server.sh") || CHECK_CODE=$?
     case "$CHECK_CODE" in
         0) [[ "$FOUND" != *no-cloudflare-trust* ]] || msg "$MSG_TSK_NO_CF_TRUST" ;;
         3) msg "$MSG_TSK_NO_BLOCK" "$SSH_ALIAS" "$(echo $FOUND)" ;;
         4) msg "$MSG_TSK_OTHER_INSTANCE" "$SSH_ALIAS" "$(echo $FOUND)" ;;
         5) msg "$MSG_TSK_NO_DOCKER" "$SSH_ALIAS" ;;
+        7) msg "$MSG_TSK_CUSTOM_ERRORS" "$FOUND" ;;
+        8) msg "$MSG_TSK_BAD_PORT" "$SSH_ALIAS" ;;
         *) msg "$MSG_TSK_CHECK_FAILED" "$SSH_ALIAS" ;;
     esac
     [ "$CHECK_CODE" -eq 0 ] || exit 1
@@ -124,7 +137,7 @@ if [ -n "$SERVER_DOMAIN" ]; then
 else
     QUESTION=$(msg "$MSG_TSK_CONFIRM" "$INSTANCE")
 fi
-[ "$HOSTING" != server ] || QUESTION="$QUESTION $(msg "$MSG_TSK_CONFIRM_BANNER" "$SSH_ALIAS" "${HOSTS% }")"
+[ -z "$HOSTS" ] || QUESTION="$QUESTION $(msg "$MSG_TSK_CONFIRM_BANNER" "$SSH_ALIAS" "$HOSTS")"
 confirm "$QUESTION" || { msg "$MSG_CANCELLED"; exit 1; }
 
 # publish asks the address for an answer, and a missing record is remembered as missing for up to 30 minutes
@@ -137,14 +150,14 @@ PUBLISH_CODE=0
 trackstack publish || PUBLISH_CODE=$?
 [ "$PUBLISH_CODE" -eq 0 ] || [ "$PUBLISH_CODE" -eq 3 ] || exit "$PUBLISH_CODE"
 
-if [ "$HOSTING" = server ]; then
+if [ -n "$HOSTS" ]; then
     build_hosts
     RELEASE=$(mktemp -d)
     cp -R "$INSTANCE/dist/server/server.mjs" "$INSTANCE/dist/server/compose.yaml" "$INSTANCE/dist/hosts" \
         "$REPO_ROOT/system/consent-server.sh" "$RELEASE/"
     INSTALL_CODE=0
     COPYFILE_DISABLE=1 tar --no-xattrs -C "$RELEASE" -cf - . | server_exec \
-        'd=$(mktemp -d) && tar -xf - -C "$d" && bash "$d/consent-server.sh" install "$d"; c=$?; rm -rf "$d"; exit $c' || INSTALL_CODE=$?
+        "export REPLACE=$REPLACE; "'d=$(mktemp -d) && tar -xf - -C "$d" && bash "$d/consent-server.sh" install "$d"; c=$?; rm -rf "$d"; exit $c' || INSTALL_CODE=$?
     rm -rf "$RELEASE"
     if [ "$INSTALL_CODE" -ne 0 ]; then
         msg "$MSG_TSK_INSTALL_FAILED" "$SSH_ALIAS"
@@ -152,7 +165,7 @@ if [ "$HOSTING" = server ]; then
     fi
 fi
 
-if [ -z "$SERVER_DOMAIN" ] && [ "$HOSTING" != server ]; then
+if [ -z "$SERVER_DOMAIN" ] && [ -z "$HOSTS" ]; then
     STATUS_CODE=0
     trackstack status || STATUS_CODE=$?
     msg "$MSG_TSK_NO_SERVER"

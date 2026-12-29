@@ -91,14 +91,16 @@ Values are resolved in the following order (highest priority first):
 
 Order: `trackstack check`, `plan`, confirmation (`--yes` skips it), `publish`, `server-config`, `deploy.sh sgtm` at the server address, `status`. The exit code is that of `status`. An instance without a server container needs no `--domain-type` and ends after `status`. More than one server container or address is refused before publishing.
 
-With `hosting.type: "server"` the command also puts the banner and the consent log on the server. Before `plan` it builds the list of hosts and stops if a host has no Caddy site block, if the server has no Docker Compose, or if it runs the banner of another instance. After `publish` it installs `/opt/stacks/trackstack-consent` and adds the `/_c/*` route, then goes on as above. It needs no `--domain-type` without a server container.
+With `hosting.type: "server"` the command reads hosts from `brands/*.json`. Without hosts it skips the banner. To log choices, add `"consentLog": {}` to `instance.json`.
+
+Before `plan` it checks Docker Compose, the current instance and each host’s Caddy block. A block with custom `handle_errors` needs manual setup (path C in TrackStack’s `docs/client-setup.md`). After `publish` it builds the banner copies, installs `/opt/stacks/trackstack-consent` and routes `/_c/*` for the listed hosts only.
 
 | Variable | Meaning |
 |----------|---------|
 | `TRACKSTACK_DIR` | Existing TrackStack checkout with dependencies installed. Without it version `v1.0.0` is cloned to `~/.cache/stackpilot/` |
 | `GTM_SA_KEY`, `CLOUDFLARE_API_TOKEN`, `TRACKSTACK_SECRET_*` | Keys, read by TrackStack itself |
 | `SGTM_REPLACE_CONFIG=yes` | Replace the configuration of another sGTM already on the server |
-| `CONSENT_REPLACE_INSTANCE=yes` | Replace the banner of another instance already on the server |
+| `CONSENT_REPLACE_INSTANCE=yes` | Replace another instance’s banner and keep its log in a separate volume |
 
 ## Global Options
 

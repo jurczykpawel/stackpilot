@@ -272,7 +272,7 @@ One command publishes a [TrackStack](https://github.com/jurczykpawel/trackstack)
 ./local/setup-trackstack.sh --instance=./trackstack --ssh=vps --domain-type=caddy
 ```
 
-Needs Node.js 26+, git, a filled instance directory and the TrackStack keys in environment variables. With `hosting.type: "server"` the banner and the consent log run on your VPS too. Details: [apps/sgtm](apps/sgtm/README.md#with-trackstack).
+Needs Node.js 26+, git, a filled instance directory and the TrackStack keys in environment variables. With `hosting.type: "server"` the banner runs on your VPS. Add `"consentLog": {}` to `instance.json` to record choices. See [apps/sgtm](apps/sgtm/README.md#with-trackstack).
 
 ## Deployment Modes
 

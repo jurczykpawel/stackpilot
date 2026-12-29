@@ -41,6 +41,7 @@ MOCK
 if [ "$1" = ci ]; then echo "ci $(basename "$PWD")" >> "$CALLS"; exit 0; fi
 if [ "$3" = build ]; then
     echo "build $*" >> "$CALLS"
+    if grep -q '"gtmId":"new"' "${@: -1}/brands/shop.json" && ! grep -q '^publish ' "$CALLS"; then exit 1; fi
     for h in ${HOSTS:-shop.example.org}; do
         mkdir -p "${@: -1}/dist/hosts/$h/_c"
         echo "banner of $h" > "${@: -1}/dist/hosts/$h/_c/consent.js"
@@ -81,7 +82,7 @@ MOCK
 }
 
 brand() {
-    printf '{"tracking":[%s]}\n' "$2" > "$TEST_TMPDIR/trackstack/brands/$1.json"
+    printf '{"groups":[{"sites":[{"hosts":["shop.example.org"]}]}],"tracking":[%s]}\n' "$2" > "$TEST_TMPDIR/trackstack/brands/$1.json"
 }
 
 # run_setup [VAR=value ...] — runs the script from the instance's parent with a relative path
@@ -226,13 +227,43 @@ server_instance() {
     : > "$TEST_TMPDIR/caddy/Caddyfile"
 }
 
+test_new_containers_reach_publish() {
+    server_instance
+    echo '{"groups":[{"sites":[{"hosts":["shop.example.org"],"gtmId":"new"}]}],"tracking":[{"domain":"shop.example.org","web":"new","server":"new"}]}' > "$TEST_TMPDIR/trackstack/brands/shop.json"
+    local code=0
+    run_setup > /dev/null || code=$?
+    assert_eq 0 "$code" "new IDs can be assigned at publish"
+    assert_contains "$(steps)" "plan publish build ssh" "build only after publish"
+    assert_eq 1 "$(grep -c '^build ' "$CALLS")" "one build"
+}
+
+test_instance_without_hosts_installs_only_the_measurement_server() {
+    server_instance
+    echo '{"groups":[],"tracking":[{"domain":"shop.example.org","server":"new"}]}' > "$TEST_TMPDIR/trackstack/brands/shop.json"
+    local code=0
+    run_setup > /dev/null || code=$?
+    assert_eq 0 "$code" "tracking without sites"
+    assert_eq "check plan publish server-config deploy status " "$(steps)" "no banner steps"
+}
+
+test_custom_errors_name_the_host_and_manual_path() {
+    server_instance
+    printf 'shop.example.org {\n handle_errors 502 {\n respond 204\n }\n}\n' > "$TEST_TMPDIR/caddy/conf.d/shop.example.org.caddy"
+    local output code=0
+    output=$(run_setup) || code=$?
+    assert_eq 1 "$code" "refused"
+    assert_not_contains "$(steps)" "publish" "before publication"
+    assert_contains "$output" "shop.example.org" "names the site"
+    assert_contains "$output" "path C" "manual instructions"
+}
+
 test_server_hosting_installs_banner_and_log() {
     local output code=0 stack
     server_instance
     stack="$TEST_TMPDIR/stack"
     output=$(run_setup PUBLISH_RC=3) || code=$?
     assert_eq 0 "$code" "succeeds: $output"
-    assert_eq "check build ssh docker plan publish build ssh docker server-config deploy status " \
+    assert_eq "check ssh docker plan publish build ssh docker server-config deploy status " \
         "$(steps)" "steps in order"
     assert_eq "compose.yaml hosts server.mjs " "$(ls "$stack" | tr '\n' ' ')" "the two release files and the copies"
     assert_eq "banner of shop.example.org" "$(cat "$stack/hosts/shop.example.org/_c/consent.js")" "copy of the banner"
@@ -262,13 +293,14 @@ test_server_hosting_installs_banner_and_log() {
 test_host_missing_in_caddy_stops_before_publish() {
     local output code=0
     server_instance
-    output=$(run_setup HOSTS="shop.example.org www.shop.example.org blog.example.org") || code=$?
+    echo '{"groups":[{"sites":[{"hosts":["www.shop.example.org"]},{"hosts":["blog.example.org"]}]}]}' > "$TEST_TMPDIR/trackstack/brands/other.json"
+    output=$(run_setup) || code=$?
     assert_eq 1 "$code" "refused"
     assert_contains "$output" "www.shop.example.org" "lists the first missing host"
     assert_contains "$output" "blog.example.org" "lists the second missing host"
     assert_contains "$output" "add-static-hosting.sh" "says how to add a site"
     assert_contains "$output" "add-app-hosting.sh" "says how to add an application"
-    assert_eq "check build ssh docker " "$(steps)" "nothing is published"
+    assert_eq "check ssh docker " "$(steps)" "nothing is published"
 }
 
 test_other_instance_is_refused_before_publish() {

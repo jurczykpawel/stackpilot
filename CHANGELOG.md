@@ -7,7 +7,7 @@ User-facing changes to StackPilot. Entries are dated; the project follows the `m
 ### Added
 
 - **`local/setup-trackstack.sh`:** one command publishes a TrackStack instance, installs its measurement server with HTTPS and checks that everything answers.
-- **Banner and consent log on your VPS:** with `hosting.type: "server"` the same command installs them behind the Caddy blocks of your sites, keeps a copy of the banner for the time the container is down, and keeps the log on every re-install.
+- **Banner and consent log on your VPS.** With `hosting.type: "server"` Caddy serves a backup copy of the banner during restarts. Add `"consentLog": {}` to `instance.json` to log choices. Reinstalls reuse the log and confirmed replacements keep the old volume separate.
 
 ### Changed
 

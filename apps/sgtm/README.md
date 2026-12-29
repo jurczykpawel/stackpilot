@@ -25,11 +25,13 @@ With `--domain-type=caddy` make the DNS record of `t.<domain>` first; with `clou
 
 ## Banner and consent log on your server
 
-With `"hosting": { "type": "server" }` in `instance.json` the same command installs both on your VPS. Every host of the instance needs a Caddy site block there first (`add-static-hosting.sh`, `add-app-hosting.sh`).
+With `"hosting": { "type": "server" }` in `instance.json` the same command installs the banner on your VPS. **To log choices, also add `"consentLog": {}` to `instance.json`.** Without that setting the banner works but choices are not recorded. Every host of the instance needs a Caddy site block there first (`add-static-hosting.sh`, `add-app-hosting.sh`).
 
-- The container runs in `/opt/stacks/trackstack-consent`; the log is in its Docker volume and stays on every re-install.
+- The container runs in `/opt/stacks/trackstack-consent`; reinstalling the same instance reuses its Docker volume.
 - The block of each host passes `/_c/*` to the container. While it is down, `consent.js` comes from a copy and a choice is sent again later. The previous file is kept as `<file>.before-consent`.
-- The banner of another instance is replaced only with `CONSENT_REPLACE_INSTANCE=yes` in front of the command.
+- The banner of another instance is replaced only with `CONSENT_REPLACE_INSTANCE=yes` in front of the command. The installer prints the previous volume name and saves a new `COMPOSE_PROJECT_NAME` in `.env` for the replacement. Keep that file for future installs.
+
+If a site already has its own `handle_errors`, follow path C in TrackStack’s `docs/client-setup.md` to set up routing manually.
 
 One person's choices, on the server in `/opt/stacks/trackstack-consent` (`<consentId>` is in their consent cookie):
 

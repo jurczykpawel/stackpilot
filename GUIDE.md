@@ -189,7 +189,7 @@ Applications are located in `apps/<name>/install.sh`:
 
 Publishes the TrackStack instance, installs `sgtm` at its `t.<domain>` address and ends with `trackstack status`, whose exit code is the result. See [apps/sgtm](apps/sgtm/README.md#with-trackstack).
 
-With `"hosting": { "type": "server" }` in `instance.json` the banner and the consent log run on the server too, behind the Caddy block of every host: see [apps/sgtm](apps/sgtm/README.md#banner-and-consent-log-on-your-server).
+With `"hosting": { "type": "server" }` in `instance.json` the banner runs behind each host’s Caddy block. To log choices, also add `"consentLog": {}` to `instance.json`. See [apps/sgtm](apps/sgtm/README.md#banner-and-consent-log-on-your-server).
 
 ### sync.sh - File Sync
 
