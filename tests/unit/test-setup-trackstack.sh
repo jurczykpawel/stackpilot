@@ -27,6 +27,7 @@ echo "deploy $*" >> "$CALLS"
 printf '%s' "$CONTAINER_CONFIG" > "$CALLS.config"
 exit "${DEPLOY_RC:-0}"
 MOCK
+    printf '#!/bin/bash\necho "dns $*" >> "$CALLS"\nexit "${DNS_RC:-0}"\n' > "$repo/local/dns-add.sh"
     cat > "$TEST_TMPDIR/bin/npm" <<'MOCK'
 #!/bin/bash
 if [ "$1" = ci ]; then echo "ci $(basename "$PWD")" >> "$CALLS"; exit 0; fi
@@ -170,6 +171,29 @@ test_old_node_stops_early() {
     assert_eq 1 "$code" "refused"
     assert_contains "$output" "Node.js 26" "says what is needed"
     assert_eq "" "$(steps)" "nothing runs"
+}
+
+# publish asks the address for an answer: a missing record would be remembered as missing for up to 30 minutes
+test_cloudflare_record_is_made_before_publish() {
+    local output code=0
+    output=$(YES="--yes --domain-type=cloudflare" run_setup) || code=$?
+    assert_eq 0 "$code" "succeeds: $output"
+    assert_eq "check plan dns publish server-config deploy status " "$(steps)" "record first"
+    assert_contains "$(cat "$CALLS")" "dns t.shop.example.org vps" "record of the server"
+    : > "$CALLS"
+    code=0
+    YES="--yes --domain-type=cloudflare" run_setup DNS_RC=1 > /dev/null || code=$?
+    assert_eq 1 "$code" "no record, no publication"
+    assert_eq "check plan dns " "$(steps)" "nothing published"
+}
+
+test_failed_final_check_says_what_to_do() {
+    local output
+    output=$(run_setup STATUS_RC=1) || true
+    assert_contains "$output" "up to 30 minutes" "a new address may need time"
+    assert_contains "$output" "trackstack -- status --instance" "gives the command"
+    output=$(run_setup)
+    assert_not_contains "$output" "up to 30 minutes" "silent when all is well"
 }
 
 run_tests "$0"

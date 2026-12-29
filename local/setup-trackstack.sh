@@ -101,6 +101,11 @@ else
 fi
 confirm "$QUESTION" || { msg "$MSG_CANCELLED"; exit 1; }
 
+# publish asks the address for an answer, and a missing record is remembered as missing for up to 30 minutes
+if [ -n "$SERVER_DOMAIN" ] && [ "$DOMAIN_TYPE" = "cloudflare" ]; then
+    bash "$REPO_ROOT/local/dns-add.sh" "$SERVER_DOMAIN" "$SSH_ALIAS" || exit 1
+fi
+
 # 3 = published, only the measurement server is silent
 PUBLISH_CODE=0
 trackstack publish || PUBLISH_CODE=$?
@@ -126,4 +131,8 @@ for ATTEMPT in 1 2 3 4 5 6; do
     [ "$STATUS_CODE" -ne 0 ] && [ "$ATTEMPT" -lt 6 ] || break
     sleep 10
 done
+if [ "$STATUS_CODE" -ne 0 ]; then
+    msg "$MSG_TSK_CHECK_LATER" "$SERVER_DOMAIN"
+    echo "   cd $(printf '%q' "$TS_DIR") && npm run --silent trackstack -- status --instance $(printf '%q' "$INSTANCE")"
+fi
 exit "$STATUS_CODE"
