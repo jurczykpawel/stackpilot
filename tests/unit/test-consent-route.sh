@@ -10,6 +10,7 @@ REPO_ROOT="$(cd "$TESTS_DIR/../.." && pwd)"
 source "$TESTS_DIR/test-runner.sh"
 
 CADDY_IMAGE="caddy:2-alpine"
+RESULTS=""
 
 setup() {
     TEST_TMPDIR=$(mktemp -d)
@@ -64,7 +65,14 @@ test_route_keeps_the_cloudflare_only_rule() {
     route shop.example.org open.example.org > /dev/null
     route shop.example.org open.example.org > /dev/null
     assert_eq 1 "$(grep -c 'respond @notcf "Forbidden" 403' "$locked")" "the lock holds on /_c/*"
+    assert_eq 1 "$(sed -n '/# END StackPilot consent route/,$p' "$locked" | grep -c 'import cf-only')" "lock imported after the route"
     assert_eq 0 "$(grep -c '@notcf' "$open")" "an open site stays open"
+    if docker info >/dev/null 2>&1; then
+        probe_sites
+        assert_eq "Forbidden 403" "$(cat "$RESULTS/locked.test.get")" "the banner stays locked"
+        assert_eq "Forbidden 403" "$(cat "$RESULTS/locked.test.post")" "the log stays locked"
+        assert_eq "Forbidden 403" "$(cat "$RESULTS/locked.test.copy")" "the copy stays locked"
+    fi
 }
 
 main_caddyfile() {
@@ -101,6 +109,32 @@ test_second_run_replaces_the_route() {
     assert_contains "$(cat "$file")" "reverse_proxy 127.0.0.1:8795" "with the port of the container"
 }
 
+test_reinstall_moves_the_old_route_to_the_start() {
+    local file="$CADDY/conf.d/shop.caddy"
+    cat > "$file" <<'SITE'
+shop.test {
+    try_files {path} /index.html
+    # BEGIN StackPilot consent route
+    @stackpilot_consent {
+        host shop.test
+        path /_c/*
+    }
+    handle @stackpilot_consent {
+        reverse_proxy 127.0.0.1:8790
+    }
+    # END StackPilot consent route
+}
+SITE
+    route shop.test >/dev/null
+    assert_eq $'\t# BEGIN StackPilot consent route' "$(sed -n '2p' "$file")" "immediately inside the site"
+    assert_eq 1 "$(grep -c 'BEGIN StackPilot' "$file")" "one route"
+    assert_not_contains "$(cat "$file")" 'path /_c/*' "old matcher removed"
+    assert_contains "$(cat "$file")" 'try_files {path} /index.html' "site retained"
+    cp "$file" "$TEST_TMPDIR/first"
+    route shop.test >/dev/null
+    assert_true cmp "$file" "$TEST_TMPDIR/first"
+}
+
 test_rejected_configuration_is_restored() {
     local file="$CADDY/conf.d/shop.example.org.caddy" code=0 output
     printf 'shop.example.org {\n\tfile_server\n}\n' > "$file"
@@ -112,7 +146,7 @@ test_rejected_configuration_is_restored() {
     assert_eq 0 "$code" "the previous content is back"
 }
 
-# get PATH HOST [curl options] — "<status> <body>"
+# get PATH HOST [curl options] — "<body> <status>"
 get() {
     local path="$1" host="$2"
     shift 2
@@ -130,6 +164,110 @@ start_web() {
         sleep 0.1
     done
     docker logs "$RUN_ID-web" >&2
+}
+
+start_consent() {
+    printf '{\n\tadmin off\n}\n:8790 {\n\tbind 127.0.0.1\n\trespond "%s"\n}\n' "$1" > "$TEST_TMPDIR/consent.caddy"
+    chmod a+r "$TEST_TMPDIR/consent.caddy"
+    docker run -d --name "$RUN_ID-consent" --network "container:$RUN_ID-web" \
+        -v "$TEST_TMPDIR/consent.caddy:/etc/caddy/Caddyfile:ro" "$CADDY_IMAGE" >/dev/null
+    sleep 1
+}
+
+# Collect all site responses together, so one pair of containers and one outage cover all layouts.
+probe_sites() {
+    [ -z "$RESULTS" ] || return 0
+    RESULTS=$(mktemp -d)
+    trap 'rm -rf "$RESULTS"' EXIT
+    RUN_ID="consent-route-$$"
+    local host hosts=(spa.test rewrite.test named.test write.test own.test locked.test)
+    mkdir -p "$TEST_TMPDIR/site"
+    printf home > "$TEST_TMPDIR/site/index.html"
+    for host in "${hosts[@]}"; do
+        mkdir -p "$TEST_TMPDIR/stack/hosts/$host/_c"
+        printf 'copy-%s' "$host" > "$TEST_TMPDIR/stack/hosts/$host/_c/consent.js"
+    done
+    cat > "$CADDY/Caddyfile" <<'SITES'
+(cf-only) {
+    @notcf not remote_ip 192.0.2.0/24
+    respond @notcf "Forbidden" 403
+}
+http://spa.test {
+    root * /srv/site
+    try_files {path} /index.html
+    file_server
+}
+http://rewrite.test {
+    root * /srv/site
+    rewrite * /index.html
+    file_server
+}
+http://named.test, http://other.test {
+    @shop host named.test
+    handle @shop {
+        respond "shop"
+    }
+}
+http://write.test {
+    @write method POST PUT DELETE
+    handle @write {
+        respond "site write"
+    }
+    respond "store"
+}
+http://own.test {
+    handle /_c/* {
+        respond "site handler"
+    }
+    respond "original"
+}
+http://locked.test {
+    import cf-only
+    respond "private"
+}
+SITES
+    route "${hosts[@]}" >/dev/null || return 1
+    start_web
+    start_consent '{method} {uri}'
+    for host in "${hosts[@]}"; do
+        get '/_c/consent.js?v=1' "$host" > "$RESULTS/$host.get"
+        get /_c/log "$host" -X POST > "$RESULTS/$host.post"
+        get /page "$host" > "$RESULTS/$host.page"
+    done
+    get /order write.test -X POST > "$RESULTS/order"
+    docker rm -fv "$RUN_ID-consent" >/dev/null
+    for host in "${hosts[@]}"; do
+        get '/_c/consent.js?v=1' "$host" > "$RESULTS/$host.copy"
+    done
+}
+
+assert_site() {
+    local host="$1"
+    assert_eq "GET /_c/consent.js?v=1 200" "$(cat "$RESULTS/$host.get")" "$host banner"
+    assert_eq "POST /_c/log 200" "$(cat "$RESULTS/$host.post")" "$host choice"
+    assert_eq "copy-$host 200" "$(cat "$RESULTS/$host.copy")" "$host fallback"
+    assert_eq "$2 200" "$(cat "$RESULTS/$host.page")" "$host ordinary page"
+}
+
+test_single_page_site_gets_the_banner() {
+    if ! docker info >/dev/null 2>&1; then skip_test "Docker is unavailable for the Caddy test."; return; fi
+    probe_sites
+    assert_site spa.test home
+    assert_site rewrite.test home
+}
+
+test_site_with_named_handles_gets_the_banner() {
+    if ! docker info >/dev/null 2>&1; then skip_test "Docker is unavailable for the Caddy test."; return; fi
+    probe_sites
+    assert_site named.test shop
+    assert_site write.test store
+    assert_eq "site write 200" "$(cat "$RESULTS/order")" "the site's own POST still works"
+}
+
+test_site_with_its_own_c_path_gets_the_banner() {
+    if ! docker info >/dev/null 2>&1; then skip_test "Docker is unavailable for the Caddy test."; return; fi
+    probe_sites
+    assert_site own.test original
 }
 
 test_caddy_serves_the_copy_when_the_container_is_down() {
@@ -158,11 +296,7 @@ test_caddy_serves_the_copy_when_the_container_is_down() {
     output=$(route shop.test app.test) || code=$?
     assert_eq 0 "$code" "route added: $output"
     start_web
-    printf '{\n\tadmin off\n}\n:8790 {\n\tbind 127.0.0.1\n\trespond "container {header.X-Forwarded-For}"\n}\n' > "$TEST_TMPDIR/consent.caddy"
-    chmod a+r "$TEST_TMPDIR/consent.caddy"
-    docker run -d --name "$RUN_ID-consent" --network "container:$RUN_ID-web" \
-        -v "$TEST_TMPDIR/consent.caddy:/etc/caddy/Caddyfile:ro" "$CADDY_IMAGE" >/dev/null
-    sleep 1
+    start_consent 'container {header.X-Forwarded-For}'
 
     local host
     for host in shop.test app.test; do
@@ -196,7 +330,8 @@ www.shop.test {
 }
 SITE
     route shop.test >/dev/null
-    assert_eq 1 "$(sed -n '/JSON 200/,$p' "$file" | grep -c 'BEGIN StackPilot')" "after the body"
+    assert_eq 1 "$(sed -n '/^www.shop.test {/,/respond <<JSON/p' "$file" | grep -c 'BEGIN StackPilot')" "before the body"
+    assert_eq $'    { "ok": true\n    }\n    JSON 200' "$(sed -n '/^    { "ok"/,/JSON 200/p' "$file")" "body unchanged"
     assert_eq 2 "$(grep -c 'host shop.test' "$file")" "host on both matchers"
 }
 
@@ -343,7 +478,16 @@ test_route_inside_page_text_is_rolled_back() {
     cp "$file" "$TEST_TMPDIR/before"
     printf '#!/bin/bash\ntouch "$SP_CADDY_DIR/reloaded"\n' > "$TEST_TMPDIR/bin/systemctl"
     route shop.test >/dev/null || code=$?
-    assert_eq 6 "$code" "Caddy accepts the route as page text"
+    assert_eq 6 "$code" "direct route also refuses multiline page text"
+    assert_true cmp "$file" "$TEST_TMPDIR/before"
+    assert_false test -e "$CADDY/reloaded"
+
+    # A site opening inside a different page can fool the line reader even at the start of a block.
+    printf 'http://other.test {\n respond `first\n}\nhttp://shop.test {\n}\nlast` 200\n}\n' > "$file"
+    cp "$file" "$TEST_TMPDIR/before"
+    code=0
+    route shop.test >/dev/null || code=$?
+    assert_eq 6 "$code" "roll back the route in the other site's response"
     assert_true cmp "$file" "$TEST_TMPDIR/before"
     assert_false test -e "$CADDY/reloaded"
 }

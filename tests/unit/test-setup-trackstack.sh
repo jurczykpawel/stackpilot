@@ -44,7 +44,11 @@ if [ "$3" = build ]; then
     if grep -q '"gtmId":"new"' "${@: -1}/brands/shop.json" && ! grep -q '^publish ' "$CALLS"; then exit 1; fi
     for h in ${HOSTS:-shop.example.org}; do
         mkdir -p "${@: -1}/dist/hosts/$h/_c"
-        echo "banner of $h" > "${@: -1}/dist/hosts/$h/_c/consent.js"
+        file="${@: -1}/dist/hosts/$h/_c/consent.js"
+        echo "banner of $h" > "$file"
+        if [[ " ${LOG_HOSTS:-} " == *" $h "* ]]; then
+            echo 'let settings={"logPath":"/_c/log"};' >> "$file"
+        fi
     done
     exit 0
 fi
@@ -71,10 +75,27 @@ MOCK
 echo "git $*" >> "$CALLS"
 mkdir -p "${@: -1}/cookiestack-edge" "${@: -1}/.git"
 MOCK
+    cat > "$TEST_TMPDIR/fetch.cjs" <<'MOCK'
+const fs = require("node:fs");
+const {CALLS, BAD_RESPONSE} = process.env;
+global.fetch = async (url, options) => {
+    const request = new Request(url, options);
+    fs.appendFileSync(CALLS, `probe ${request.method} ${request.url} ${request.headers.get("sec-fetch-site")} ${request.redirect} ${(await request.text()).length}\n`);
+    const host = new URL(request.url).hostname;
+    const bad = BAD_RESPONSE === "mixed" ? host.split(".")[0] : host === "blog.example.org" && BAD_RESPONSE;
+    if (bad === "offline") throw Error("offline");
+    if (bad === "missing" || !(process.env.LOG_HOSTS || "").split(" ").includes(host)) return new Response("Not found", {status: 404});
+    if (bad === "first" && fs.readFileSync(CALLS, "utf8").split("status --").length === 2) return new Response("app");
+    return new Response(bad === "body" ? "Forbidden page" : "Forbidden", {
+        status: bad === "status" ? 200 : 403,
+        headers: bad === "cache" ? {} : {"Cache-Control": "no-store"}
+    });
+};
+MOCK
     cat > "$TEST_TMPDIR/bin/node" <<MOCK
 #!/bin/bash
 [ "\$1" = -p ] && { echo "\${NODE_MAJOR:-26}"; exit 0; }
-exec "$REAL_NODE" "\$@"
+exec "$REAL_NODE" --require "$TEST_TMPDIR/fetch.cjs" "\$@"
 MOCK
     printf '#!/bin/bash\nexit 0\n' > "$TEST_TMPDIR/bin/sleep"
     chmod +x "$TEST_TMPDIR/bin/"* "$repo/local/deploy.sh"
@@ -276,18 +297,70 @@ test_custom_errors_name_the_host_and_manual_path() {
     assert_not_contains "$(steps)" "publish" "before publication"
     assert_contains "$output" "shop.example.org" "names the site"
     assert_contains "$output" "path C" "manual instructions"
+    assert_contains "$output" "Python 3" "server prerequisite for imports"
+    output=$(run_setup TOOLBOX_LANG=pl) || true
+    assert_contains "$output" "Python 3" "server prerequisite in Polish"
+}
+
+logged_sites() {
+    local hosts="$1"
+    shift
+    server_instance
+    echo '{"hosting":{"type":"server"},"consentLog":{}}' > "$TEST_TMPDIR/trackstack/instance.json"
+    printf '{"groups":[{"sites":[{"hosts":["%s"]}]}]}\n' "${hosts// /\",\"}" > "$TEST_TMPDIR/trackstack/brands/shop.json"
+    printf '%s {\n file_server\n}\n' "${hosts// /, }" > "$TEST_TMPDIR/caddy/conf.d/shop.example.org.caddy"
+    run_setup HOSTS="$hosts" LOG_HOSTS="$hosts" "$@"
+}
+
+test_choices_that_miss_the_log_are_reported() {
+    local failure output code=0 hosts="shop.example.org"
+    for failure in status body cache offline missing; do hosts="$hosts $failure.example.org"; done
+    output=$(logged_sites "$hosts" BAD_RESPONSE=mixed) || code=$?
+    assert_eq 1 "$code" "reject wrong responses even when status succeeds"
+    assert_eq 6 "$(grep -c '^status ' "$CALLS")" "retry together with status"
+    for failure in status body cache offline missing; do
+        assert_eq 6 "$(grep -Fc "probe POST https://$failure.example.org/_c/log " "$CALLS")" "retry $failure"
+        assert_contains "$output" "$failure.example.org" "name the host for $failure"
+    done
+    assert_not_contains "$output" "shop.example.org" "the working site is not blamed"
+    assert_contains "$output" "consent log" "explain the missing choices"
+    assert_contains "$output" "path C" "manual route"
+    assert_not_contains "$output" "trackstack -- status" "status alone cannot diagnose a missing POST"
+    output=$(logged_sites "shop.example.org blog.example.org" BAD_RESPONSE=cache TOOLBOX_LANG=pl) || true
+    assert_contains "$output" "blog.example.org" "host in Polish"
+    assert_contains "$output" "dziennika zgód" "log in Polish"
+    assert_contains "$output" "ścieżki C" "manual route in Polish"
+}
+
+test_write_check_sends_nothing_to_the_log() {
+    local output code=0 host
+    output=$(logged_sites "shop.example.org blog.example.org" BAD_RESPONSE=first) || code=$?
+    assert_eq 0 "$code" "second attempt succeeds"
+    assert_eq 2 "$(grep -c '^status ' "$CALLS")" "retry together with status"
+    for host in shop.example.org blog.example.org; do
+        assert_eq 2 "$(grep -Fxc "probe POST https://$host/_c/log cross-site error 0" "$CALLS")" "$host empty cross-site POST, no redirects"
+    done
+    assert_not_contains "$output" "path C" "no warning after recovery"
+}
+
+test_host_without_logging_keeps_its_banner() {
+    local code=0
+    logged_sites "shop.example.org blog.example.org" LOG_HOSTS=shop.example.org >/dev/null || code=$?
+    assert_eq 0 "$code" "only the shop logs choices"
+    assert_eq 1 "$(grep -c '^probe POST https://blog.example.org/_c/log ' "$CALLS")" "also check the host without a log"
 }
 
 test_server_hosting_installs_banner_and_log() {
     local output code=0 stack
     server_instance
     stack="$TEST_TMPDIR/stack"
-    output=$(run_setup PUBLISH_RC=3) || code=$?
+    echo '{"hosting":{"type":"server"},"consentLog":{}}' > "$TEST_TMPDIR/trackstack/instance.json"
+    output=$(run_setup PUBLISH_RC=3 LOG_HOSTS=shop.example.org) || code=$?
     assert_eq 0 "$code" "succeeds: $output"
-    assert_eq "check ssh docker plan publish build ssh docker server-config deploy status " \
+    assert_eq "check ssh docker plan publish build ssh docker server-config deploy status probe " \
         "$(steps)" "steps in order"
     assert_eq "compose.yaml hosts server.mjs " "$(ls "$stack" | tr '\n' ' ')" "the two release files and the copies"
-    assert_eq "banner of shop.example.org" "$(cat "$stack/hosts/shop.example.org/_c/consent.js")" "copy of the banner"
+    assert_true cmp "$TEST_TMPDIR/trackstack/dist/hosts/shop.example.org/_c/consent.js" "$stack/hosts/shop.example.org/_c/consent.js"
     assert_contains "$(cat "$CALLS")" "docker compose up -d --force-recreate --wait" "container started"
     assert_contains "$(cat "$TEST_TMPDIR/caddy/conf.d/shop.example.org.caddy")" "reverse_proxy 127.0.0.1:8790" "route"
     assert_contains "$output" "caddy-install.sh --tools-only" "no Cloudflare trust: says how to add it"

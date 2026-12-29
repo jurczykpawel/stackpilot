@@ -182,11 +182,36 @@ if [ -n "$SERVER_DOMAIN" ]; then
         --ssh="$SSH_ALIAS" --domain-type="$DOMAIN_TYPE" --domain="$SERVER_DOMAIN" --yes
 fi
 
+# The handler refuses cross-site requests before it reads or records a choice.
+failed_log_hosts() {
+    node --input-type=module -e '
+import { readFileSync } from "node:fs";
+const [dir, ...hosts] = process.argv.slice(1);
+await Promise.all(hosts.map(async host => {
+    try {
+        const reply = await fetch(`https://${host}/_c/log`, {
+            method: "POST", headers: { "Sec-Fetch-Site": "cross-site" },
+            redirect: "error", signal: AbortSignal.timeout(10000)
+        });
+        if (reply.status === 403 && reply.headers.get("cache-control") === "no-store" &&
+            await reply.text() === "Forbidden") return;
+        // TrackStack omits the endpoint for hosts without a log in the published banner.
+        if (reply.status === 404 && await reply.text() === "Not found" &&
+            !readFileSync(`${dir}/${host}/_c/consent.js`, "utf8").includes(`"logPath":"/_c/log"`)) return;
+    } catch {}
+    console.log(host);
+}));
+' "$INSTANCE/dist/hosts" $HOSTS
+}
+
 # A new domain may need a moment for DNS and its certificate
+LOG_ERRORS=""
 for ATTEMPT in 1 2 3 4 5 6; do
     STATUS_CODE=0
     trackstack status || STATUS_CODE=$?
-    [ "$STATUS_CODE" -ne 0 ] && [ "$ATTEMPT" -lt 6 ] || break
+    if [ -n "$HOSTS" ]; then LOG_ERRORS=$(failed_log_hosts) || LOG_ERRORS="$HOSTS"; fi
+    if [ "$STATUS_CODE" -eq 0 ] && [ -z "$LOG_ERRORS" ]; then break; fi
+    [ "$ATTEMPT" -lt 6 ] || break
     sleep 10
 done
 if [ "$STATUS_CODE" -ne 0 ]; then
@@ -197,5 +222,9 @@ if [ "$STATUS_CODE" -ne 0 ]; then
     fi
     echo "   cd $(printf '%q' "$TS_DIR") && npm run --silent trackstack -- status --instance $(printf '%q' "$INSTANCE")"
 fi
+for HOST in $LOG_ERRORS; do
+    msg "$MSG_TSK_LOG_FAILED" "$HOST"
+    STATUS_CODE=1
+done
 [ -n "$SERVER_DOMAIN" ] || msg "$MSG_TSK_NO_SERVER"
 exit "$STATUS_CODE"

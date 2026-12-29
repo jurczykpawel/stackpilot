@@ -25,12 +25,17 @@ caddy_files() {
 
 # blocks FILE HOSTS [ROUTE] — prints which of the hosts have a site block in FILE.
 # During check, imported hosts carry a flag for an existing managed route.
-# With ROUTE it prints FILE instead, the route at the end of those blocks.
+# With ROUTE it prints FILE instead, with the route first in each matching block.
 blocks() {
     local newline=0
     [ -n "$($SUDO tail -c 1 "$1")" ] || newline=1
     $SUDO cat "$1" | ROUTE="${3:-}" awk -v action="$ACTION" -v hosts="$2" -v newline="$newline" '
-        function out(text) { if (ENVIRON["ROUTE"] == "") return; printf "%s%s", sep, text; sep = "\n" }
+        function out(text) {
+            if (ENVIRON["ROUTE"] == "") return
+            # Keep the site body until we know whether it imports cf-only.
+            if (inside) { body[++lines] = text; return }
+            printf "%s%s", sep, text; sep = "\n"
+        }
         BEGIN { split(hosts, list, " "); for (i in list) wanted[tolower(list[i])] = 1 }
         {
             if (marker != "") {
@@ -42,12 +47,12 @@ blocks() {
             sub(/\r$/, "", code); sub(/(^|[ \t])#.*$/, "", code); gsub(/^[ \t]+|[ \t]+$/, "", code)
             if (inside && $0 ~ /^[ \t]*# BEGIN StackPilot consent route/) old = managed[inside] = 1
             if (old) { if ($0 ~ /# END StackPilot consent route/) old = 0; next }
-            if (inside && action == "check") {
+            if (inside) {
                 # Remove complete quoted tokens before looking for comments or an open quote.
                 line = $0
                 gsub(/"([^"\\]|\\.)*"|`[^`]*`/, "Q", line)
                 sub(/(^|[ \t])#.*$/, "", line)
-                if (line ~ /["`]/) { conflict = inside; exit 7 }
+                if (line ~ /["`]/) { conflict = inside; exit (action == "check" ? 7 : 6) }
                 if (code ~ /^[`"]?import[`"]?([ \t]|$)/) imported[inside] = 1
             }
             if (match(code, /(^|[ \t])<<[^ \t]+$/)) {
@@ -57,20 +62,24 @@ blocks() {
             if (inside && code ~ /^[`"]?import[`"]?[ \t]+[`"]?cf-only[`"]?$/) locked = 1
             if (code ~ /(^|[ \t])\{$/) {
                 if (depth++ == 0) {
+                    out($0)
                     n = split(site " " code, address, /[ \t,]+/)
                     for (i = 1; i <= n; i++) {
                         h = tolower(address[i])
                         sub(/^https?:\/\//, "", h); sub(/\/.*$/, "", h); sub(/:[0-9]+$/, "", h)
                         if (h in wanted && address[1] !~ /^\(/) { inside = h; found[h] = 1 }
                     }
-                    site = ""
+                    site = ""; next
                 }
             } else if (code == "}") {
                 if (--depth == 0 && inside) {
                     route = ENVIRON["ROUTE"]
                     # Caddy runs handle before respond, so a Cloudflare-only site repeats its rule inside
                     if (locked) sub(/handle @stackpilot_consent \{/, "&\n\t\trespond @notcf \"Forbidden\" 403", route)
-                    out(route); inside = ""; locked = 0
+                    inside = ""
+                    out(route)
+                    for (i = 1; i <= lines; i++) out(body[i])
+                    lines = locked = 0
                 }
             } else if (depth == 0 && code != "") {
                 # Addresses may go on over several lines, each ending with a comma
@@ -170,9 +179,10 @@ route() (
         "# BEGIN StackPilot consent route" \
         "@stackpilot_consent {" \
         "	host $*" \
-        "	path /_c/*" \
+        '	expression `{http.request.orig_uri.path}.startsWith("/_c/")`' \
         "}" \
         "handle @stackpilot_consent {" \
+        "	rewrite * {http.request.orig_uri}" \
         "	reverse_proxy 127.0.0.1:$PORT {" \
         "		header_up X-Forwarded-For {client_ip}" \
         "	}" \
