@@ -3,6 +3,8 @@
 # StackPilot - TrackStack Setup
 # Publishes a TrackStack instance (consent banner and Tag Manager containers), installs
 # its measurement server (sGTM) with HTTPS and checks that everything answers.
+# With hosting.type "server" the banner and the consent log run on the server too,
+# behind the Caddy blocks of the sites.
 #
 # Usage:
 #   ./local/setup-trackstack.sh --instance=DIR [--ssh=ALIAS] [--domain-type=caddy|cloudflare] [--yes]
@@ -16,6 +18,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$REPO_ROOT/lib/i18n.sh"
 source "$REPO_ROOT/lib/cli-parser.sh"
+source "$REPO_ROOT/lib/server-exec.sh"
 
 TRACKSTACK_VERSION="v1.0.0"
 TRACKSTACK_REPO="https://github.com/jurczykpawel/trackstack.git"
@@ -53,6 +56,11 @@ trackstack() { (cd "$TS_DIR" && npm run --silent trackstack -- "$@" --instance "
 
 trackstack check
 
+HOSTING=$(node -e 'try { process.stdout.write(require(process.argv[1]).hosting.type) } catch {}' "$INSTANCE/instance.json")
+
+# dist/hosts/<host>/_c/consent.js of every host, without keys
+build_hosts() { (cd "$TS_DIR/cookiestack-edge" && npm run --silent build -- --instance "$INSTANCE"); }
+
 # One line per server container: "<id> <address>"; a "new" one is made per domain
 SERVERS=$(node -e '
 const fs = require("fs"), dir = process.argv[1] + "/brands/";
@@ -89,6 +97,23 @@ if [ -n "$SERVERS" ]; then
     fi
 fi
 
+# Everything the server must have is checked before anything is published
+if [ "$HOSTING" = server ]; then
+    build_hosts
+    HOSTS=$(ls "$INSTANCE/dist/hosts" | tr '\n' ' ')
+    CHECK_CODE=0
+    FOUND=$(server_exec "REPLACE=$([ "${CONSENT_REPLACE_INSTANCE:-}" != yes ] || echo yes) bash -s -- check $HOSTS" \
+        < "$REPO_ROOT/system/consent-server.sh") || CHECK_CODE=$?
+    case "$CHECK_CODE" in
+        0) [[ "$FOUND" != *no-cloudflare-trust* ]] || msg "$MSG_TSK_NO_CF_TRUST" ;;
+        3) msg "$MSG_TSK_NO_BLOCK" "$SSH_ALIAS" "$(echo $FOUND)" ;;
+        4) msg "$MSG_TSK_OTHER_INSTANCE" "$SSH_ALIAS" "$(echo $FOUND)" ;;
+        5) msg "$MSG_TSK_NO_DOCKER" "$SSH_ALIAS" ;;
+        *) msg "$MSG_TSK_CHECK_FAILED" "$SSH_ALIAS" ;;
+    esac
+    [ "$CHECK_CODE" -eq 0 ] || exit 1
+fi
+
 # 2 = there are differences
 PLAN_CODE=0
 trackstack plan || PLAN_CODE=$?
@@ -99,6 +124,7 @@ if [ -n "$SERVER_DOMAIN" ]; then
 else
     QUESTION=$(msg "$MSG_TSK_CONFIRM" "$INSTANCE")
 fi
+[ "$HOSTING" != server ] || QUESTION="$QUESTION $(msg "$MSG_TSK_CONFIRM_BANNER" "$SSH_ALIAS" "${HOSTS% }")"
 confirm "$QUESTION" || { msg "$MSG_CANCELLED"; exit 1; }
 
 # publish asks the address for an answer, and a missing record is remembered as missing for up to 30 minutes
@@ -111,18 +137,35 @@ PUBLISH_CODE=0
 trackstack publish || PUBLISH_CODE=$?
 [ "$PUBLISH_CODE" -eq 0 ] || [ "$PUBLISH_CODE" -eq 3 ] || exit "$PUBLISH_CODE"
 
-if [ -z "$SERVER_DOMAIN" ]; then
+if [ "$HOSTING" = server ]; then
+    build_hosts
+    RELEASE=$(mktemp -d)
+    cp -R "$INSTANCE/dist/server/server.mjs" "$INSTANCE/dist/server/compose.yaml" "$INSTANCE/dist/hosts" \
+        "$REPO_ROOT/system/consent-server.sh" "$RELEASE/"
+    INSTALL_CODE=0
+    COPYFILE_DISABLE=1 tar --no-xattrs -C "$RELEASE" -cf - . | server_exec \
+        'd=$(mktemp -d) && tar -xf - -C "$d" && bash "$d/consent-server.sh" install "$d"; c=$?; rm -rf "$d"; exit $c' || INSTALL_CODE=$?
+    rm -rf "$RELEASE"
+    if [ "$INSTALL_CODE" -ne 0 ]; then
+        msg "$MSG_TSK_INSTALL_FAILED" "$SSH_ALIAS"
+        exit 1
+    fi
+fi
+
+if [ -z "$SERVER_DOMAIN" ] && [ "$HOSTING" != server ]; then
     STATUS_CODE=0
     trackstack status || STATUS_CODE=$?
     msg "$MSG_TSK_NO_SERVER"
     exit "$STATUS_CODE"
 fi
 
-# The value opens the configuration of the container: it stays in variables
-SERVER_JSON=$(trackstack server-config --json)
-CONTAINER_CONFIG=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8"))[0].config)' <<< "$SERVER_JSON")
-CONTAINER_CONFIG="$CONTAINER_CONFIG" "$REPO_ROOT/local/deploy.sh" sgtm \
-    --ssh="$SSH_ALIAS" --domain-type="$DOMAIN_TYPE" --domain="$SERVER_DOMAIN" --yes
+if [ -n "$SERVER_DOMAIN" ]; then
+    # The value opens the configuration of the container: it stays in variables
+    SERVER_JSON=$(trackstack server-config --json)
+    CONTAINER_CONFIG=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8"))[0].config)' <<< "$SERVER_JSON")
+    CONTAINER_CONFIG="$CONTAINER_CONFIG" "$REPO_ROOT/local/deploy.sh" sgtm \
+        --ssh="$SSH_ALIAS" --domain-type="$DOMAIN_TYPE" --domain="$SERVER_DOMAIN" --yes
+fi
 
 # A new domain may need a moment for DNS and its certificate
 for ATTEMPT in 1 2 3 4 5 6; do
@@ -132,7 +175,12 @@ for ATTEMPT in 1 2 3 4 5 6; do
     sleep 10
 done
 if [ "$STATUS_CODE" -ne 0 ]; then
-    msg "$MSG_TSK_CHECK_LATER" "$SERVER_DOMAIN"
+    if [ -n "$SERVER_DOMAIN" ]; then
+        msg "$MSG_TSK_CHECK_LATER" "$SERVER_DOMAIN"
+    else
+        msg "$MSG_TSK_CHECK_AGAIN"
+    fi
     echo "   cd $(printf '%q' "$TS_DIR") && npm run --silent trackstack -- status --instance $(printf '%q' "$INSTANCE")"
 fi
+[ -n "$SERVER_DOMAIN" ] || msg "$MSG_TSK_NO_SERVER"
 exit "$STATUS_CODE"

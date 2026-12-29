@@ -15,9 +15,17 @@ CONFIG_VALUE="c2VjcmV0LWNvbnRhaW5lci1jb25maWc="
 setup() {
     TEST_TMPDIR=$(mktemp -d)
     local repo="$TEST_TMPDIR/repo"
-    mkdir -p "$repo/local" "$TEST_TMPDIR/bin" "$TEST_TMPDIR/ts" "$TEST_TMPDIR/trackstack/brands"
+    mkdir -p "$repo/local" "$TEST_TMPDIR/bin" "$TEST_TMPDIR/ts/cookiestack-edge" "$TEST_TMPDIR/trackstack/brands"
     cp -R "$REPO_ROOT/lib" "$REPO_ROOT/locale" "$repo/"
     cp "$REPO_ROOT/local/setup-trackstack.sh" "$repo/local/" 2>/dev/null || true
+    mkdir -p "$repo/system" "$TEST_TMPDIR/caddy/conf.d"
+    cp "$REPO_ROOT/system/consent-server.sh" "$repo/system/" 2>/dev/null || true
+    # The "server": ssh runs the command here, on a Caddy directory and a stack directory of its own
+    printf '#!/bin/bash\nshift\necho "ssh" >> "$CALLS"\nexec bash -c "$*"\n' > "$TEST_TMPDIR/bin/ssh"
+    printf '#!/bin/bash\nexec "$@"\n' > "$TEST_TMPDIR/bin/sudo"
+    printf '#!/bin/bash\necho "docker $*" >> "$CALLS"\n' > "$TEST_TMPDIR/bin/docker"
+    printf '#!/bin/bash\nexit 0\n' > "$TEST_TMPDIR/bin/systemctl"
+    printf '#!/bin/bash\nexit "${CADDY_RC:-0}"\n' > "$TEST_TMPDIR/bin/caddy"
     CALLS="$TEST_TMPDIR/calls"
     : > "$CALLS"
 
@@ -31,12 +39,26 @@ MOCK
     cat > "$TEST_TMPDIR/bin/npm" <<'MOCK'
 #!/bin/bash
 if [ "$1" = ci ]; then echo "ci $(basename "$PWD")" >> "$CALLS"; exit 0; fi
+if [ "$3" = build ]; then
+    echo "build $*" >> "$CALLS"
+    for h in ${HOSTS:-shop.example.org}; do
+        mkdir -p "${@: -1}/dist/hosts/$h/_c"
+        echo "banner of $h" > "${@: -1}/dist/hosts/$h/_c/consent.js"
+    done
+    exit 0
+fi
 while [ "$1" != -- ]; do shift; done
 shift
 echo "$*" >> "$CALLS"
 case "$1" in
     plan) exit "${PLAN_RC:-2}" ;;
-    publish) [ "${PUBLISH_RC:-0}" != 1 ] || echo "trackstack: route is taken" >&2; exit "${PUBLISH_RC:-0}" ;;
+    publish)
+        if grep -q '"server"' "${@: -1}/instance.json" 2>/dev/null; then
+            mkdir -p "${@: -1}/dist/server"
+            echo release > "${@: -1}/dist/server/server.mjs"
+            echo compose > "${@: -1}/dist/server/compose.yaml"
+        fi
+        [ "${PUBLISH_RC:-0}" != 1 ] || echo "trackstack: route is taken" >&2; exit "${PUBLISH_RC:-0}" ;;
     status) exit "${STATUS_RC:-0}" ;;
     server-config)
         printf '[{"id":"GTM-BBB222","urls":["https://t.shop.example.org"],"config":"%s"}]\n' "$CONFIG_VALUE"
@@ -65,6 +87,7 @@ brand() {
 # run_setup [VAR=value ...] — runs the script from the instance's parent with a relative path
 run_setup() {
     (cd "$TEST_TMPDIR" && env CALLS="$CALLS" CONFIG_VALUE="$CONFIG_VALUE" HOME="$TEST_TMPDIR/home" \
+        SP_CADDY_DIR="$TEST_TMPDIR/caddy" SP_CONSENT_DIR="$TEST_TMPDIR/stack" \
         TOOLBOX_LANG=en PATH="$TEST_TMPDIR/bin:$PATH" TRACKSTACK_DIR="$TEST_TMPDIR/ts" "$@" \
         bash repo/local/setup-trackstack.sh --instance=./trackstack --ssh=vps --domain-type=caddy ${YES---yes} 2>&1)
 }
@@ -194,6 +217,95 @@ test_failed_final_check_says_what_to_do() {
     assert_contains "$output" "trackstack -- status --instance" "gives the command"
     output=$(run_setup)
     assert_not_contains "$output" "up to 30 minutes" "silent when all is well"
+}
+
+# An instance on your own server, and a site of shop.example.org behind Caddy
+server_instance() {
+    echo '{"hosting":{"type":"server"}}' > "$TEST_TMPDIR/trackstack/instance.json"
+    printf 'shop.example.org {\n\troot * /var/www/shop\n\tfile_server\n}\n' > "$TEST_TMPDIR/caddy/conf.d/shop.example.org.caddy"
+    : > "$TEST_TMPDIR/caddy/Caddyfile"
+}
+
+test_server_hosting_installs_banner_and_log() {
+    local output code=0 stack
+    server_instance
+    stack="$TEST_TMPDIR/stack"
+    output=$(run_setup PUBLISH_RC=3) || code=$?
+    assert_eq 0 "$code" "succeeds: $output"
+    assert_eq "check build ssh docker plan publish build ssh docker server-config deploy status " \
+        "$(steps)" "steps in order"
+    assert_eq "compose.yaml hosts server.mjs " "$(ls "$stack" | tr '\n' ' ')" "the two release files and the copies"
+    assert_eq "banner of shop.example.org" "$(cat "$stack/hosts/shop.example.org/_c/consent.js")" "copy of the banner"
+    assert_contains "$(cat "$CALLS")" "docker compose up -d --force-recreate --wait" "container started"
+    assert_contains "$(cat "$TEST_TMPDIR/caddy/conf.d/shop.example.org.caddy")" "reverse_proxy 127.0.0.1:8790" "route"
+    assert_contains "$output" "caddy-install.sh --tools-only" "no Cloudflare trust: says how to add it"
+
+    echo 'client_ip_headers Cf-Connecting-IP X-Forwarded-For' > "$TEST_TMPDIR/caddy/Caddyfile"
+    output=$(run_setup)
+    assert_not_contains "$output" "caddy-install.sh" "silent with the trust"
+
+    brand shop '{"domain":"shop.example.org"}'
+    : > "$CALLS"
+    code=0
+    output=$(run_setup STATUS_RC=1) || code=$?
+    assert_eq 1 "$code" "the result is the result of status"
+    assert_eq 6 "$(grep -c '^status ' "$CALLS")" "status is retried without a measurement server too"
+    assert_contains "$output" "trackstack -- status --instance" "gives the command"
+
+    # read -p shows its question on a terminal only
+    echo 'confirm() { echo "$1"; return 1; }' >> "$TEST_TMPDIR/repo/lib/cli-parser.sh"
+    output=$(YES="" run_setup) || true
+    assert_contains "$output" "consent log" "the question says what goes on the server"
+    assert_contains "$output" "Caddy blocks of shop.example.org" "the question names the blocks"
+}
+
+test_host_missing_in_caddy_stops_before_publish() {
+    local output code=0
+    server_instance
+    output=$(run_setup HOSTS="shop.example.org www.shop.example.org blog.example.org") || code=$?
+    assert_eq 1 "$code" "refused"
+    assert_contains "$output" "www.shop.example.org" "lists the first missing host"
+    assert_contains "$output" "blog.example.org" "lists the second missing host"
+    assert_contains "$output" "add-static-hosting.sh" "says how to add a site"
+    assert_contains "$output" "add-app-hosting.sh" "says how to add an application"
+    assert_eq "check build ssh docker " "$(steps)" "nothing is published"
+}
+
+test_other_instance_is_refused_before_publish() {
+    local output code=0
+    server_instance
+    mkdir -p "$TEST_TMPDIR/stack/hosts/other.example.org"
+    output=$(run_setup) || code=$?
+    assert_eq 1 "$code" "refused"
+    assert_contains "$output" "other.example.org" "names what is there"
+    assert_contains "$output" "CONSENT_REPLACE_INSTANCE=yes" "says how to confirm"
+    assert_not_contains "$(steps)" "publish" "nothing is published"
+    code=0
+    run_setup CONSENT_REPLACE_INSTANCE=yes > /dev/null || code=$?
+    assert_eq 0 "$code" "confirmed"
+    assert_eq "shop.example.org" "$(ls "$TEST_TMPDIR/stack/hosts")" "copies of this instance only"
+}
+
+test_reinstall_keeps_the_log_volume() {
+    local code=0
+    server_instance
+    run_setup > /dev/null || code=$?
+    run_setup > /dev/null || code=$?
+    assert_eq 0 "$code" "installs twice"
+    assert_eq 2 "$(grep -c '^docker compose up ' "$CALLS")" "both installs start the container"
+    assert_eq "" "$(grep -E 'down .*(-v|--volumes)|volume (rm|prune)' "$CALLS" || true)" "no command removes the volume"
+}
+
+test_cloudflare_and_files_hosting_run_as_before() {
+    local type code
+    for type in cloudflare files; do
+        echo "{\"hosting\":{\"type\":\"$type\"}}" > "$TEST_TMPDIR/trackstack/instance.json"
+        : > "$CALLS"
+        code=0
+        run_setup > /dev/null || code=$?
+        assert_eq 0 "$code" "$type succeeds"
+        assert_eq "check plan publish server-config deploy status " "$(steps)" "$type steps as before"
+    done
 }
 
 run_tests "$0"

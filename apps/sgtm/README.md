@@ -23,6 +23,23 @@ A [TrackStack](https://github.com/jurczykpawel/trackstack) instance needs no vis
 
 With `--domain-type=caddy` make the DNS record of `t.<domain>` first; with `cloudflare` the command makes it. It publishes the banner and containers, installs this app at `t.<domain>` with the server's configuration and checks that everything answers. One measurement server per VPS.
 
+## Banner and consent log on your server
+
+With `"hosting": { "type": "server" }` in `instance.json` the same command installs both on your VPS. Every host of the instance needs a Caddy site block there first (`add-static-hosting.sh`, `add-app-hosting.sh`).
+
+- The container runs in `/opt/stacks/trackstack-consent`; the log is in its Docker volume and stays on every re-install.
+- The block of each host passes `/_c/*` to the container. While it is down, `consent.js` comes from a copy and a choice is sent again later. The previous file is kept as `<file>.before-consent`.
+- The banner of another instance is replaced only with `CONSENT_REPLACE_INSTANCE=yes` in front of the command.
+
+One person's choices, on the server in `/opt/stacks/trackstack-consent` (`<consentId>` is in their consent cookie):
+
+```bash
+docker compose exec consent node server.mjs decisions '<consentId>'
+docker compose exec consent node server.mjs erase '<consentId>'
+```
+
+The database is not part of this install's backup: copy it as a separate step, see `docs/client-setup.md` §4a of TrackStack.
+
 ## Configuration on the server
 
 `CONTAINER_CONFIG` is kept in `/opt/stacks/sgtm/.env` (mode 600). A re-install with the same value just runs. A different value is refused, because it may belong to another site; confirm with `SGTM_REPLACE_CONFIG=yes`:
