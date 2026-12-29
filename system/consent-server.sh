@@ -106,6 +106,7 @@ route() {
         "	@consent_copy path /_c/consent.js" \
         "	handle @consent_copy {" \
         "		root * $STACK_DIR/hosts/{host}" \
+        "		header Cache-Control \"public, max-age=300\"" \
         "		file_server {" \
         "			status 200" \
         "		}" \

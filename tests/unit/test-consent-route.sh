@@ -173,6 +173,9 @@ test_caddy_serves_the_copy_when_the_container_is_down() {
     docker rm -f "$RUN_ID-consent" >/dev/null
     assert_eq "copy-shop  200" "$(get /_c/consent.js shop.test)" "static: the copy"
     assert_eq "copy-app  200" "$(get /_c/consent.js app.test)" "proxy: the copy"
+    # Without an age of its own a proxy such as Cloudflare keeps the copy for hours
+    assert_contains "$(docker exec "$RUN_ID-web" wget -qS -O /dev/null --header 'Host: shop.test' http://127.0.0.1/_c/consent.js 2>&1)" \
+        "public, max-age=300" "the copy is as short-lived as the banner"
     assert_eq " 502" "$(get /_c/log shop.test -X POST)" "static: a choice is retried"
     assert_eq " 502" "$(get /_c/log app.test -X POST)" "proxy: a choice is retried"
     assert_eq "$before_static" "$(get / shop.test)" "static site as before"
