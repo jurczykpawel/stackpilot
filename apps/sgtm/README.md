@@ -13,6 +13,43 @@ CONTAINER_CONFIG="ZW52LCJodHRwczovL..." \
   --domain=gtm.example.com
 ```
 
+## With TrackStack
+
+A [TrackStack](https://github.com/jurczykpawel/trackstack) instance needs no visit to the Tag Manager panel:
+
+```bash
+./local/setup-trackstack.sh --instance=./trackstack --ssh=vps --domain-type=caddy
+```
+
+With `--domain-type=caddy` make the DNS record of `t.<domain>` first; with `cloudflare` the command makes it. It publishes the banner and containers, installs this app at `t.<domain>` with the server's configuration and checks that everything answers. One measurement server per VPS.
+
+## Banner and consent log on your server
+
+With `"hosting": { "type": "server" }` in `instance.json` the same command installs the banner on your VPS. **To log choices, also add `"consentLog": {}` to `instance.json`.** Without that setting the banner works but choices are not recorded. Every host of the instance needs a Caddy site block there first (`add-static-hosting.sh`, `add-app-hosting.sh`).
+
+- The container runs in `/opt/stacks/trackstack-consent`; reinstalling the same instance reuses its Docker volume.
+- The block of each host passes `/_c/*` to the container. While it is down, `consent.js` comes from a copy and a choice is sent again later. The previous file is kept as `<file>.before-consent`.
+- The banner of another instance is replaced only with `CONSENT_REPLACE_INSTANCE=yes` in front of the command. The installer prints the previous volume name and saves a new `COMPOSE_PROJECT_NAME` in `.env` for the replacement. Keep that file for future installs.
+
+For sites with imports, the installer uses Caddy and Python 3 on the VPS to check the expanded configuration. If it cannot verify an import, finds custom `handle_errors`, or encounters multiline quoted text, it stops before publishing. Follow path C in TrackStack’s `docs/client-setup.md` to set up routing manually.
+
+One person's choices, on the server in `/opt/stacks/trackstack-consent` (`<consentId>` is in their consent cookie):
+
+```bash
+docker compose exec consent node server.mjs decisions '<consentId>'
+docker compose exec consent node server.mjs erase '<consentId>'
+```
+
+The install sets up no backup of the database: that is a separate step, see `docs/client-setup.md` §4a of TrackStack.
+
+## Configuration on the server
+
+`CONTAINER_CONFIG` is kept in `/opt/stacks/sgtm/.env` (mode 600). A re-install with the same value just runs. A different value is refused, because it may belong to another site; confirm with `SGTM_REPLACE_CONFIG=yes`:
+
+```bash
+SGTM_REPLACE_CONFIG=yes CONTAINER_CONFIG="..." ./local/deploy.sh sgtm --ssh=vps --domain-type=caddy --domain=gtm.example.com
+```
+
 ## Requirements
 
 - **RAM:** ~256MB (container limit: 256MB)
@@ -42,7 +79,7 @@ CONTAINER_CONFIG="ZW52LCJodHRwczovL..." \
 
 ## Health Check
 
-sGTM exposes a health endpoint at `/healthz` (returns HTTP 200 when ready).
+sGTM exposes health endpoints at `/healthy` and `/healthz` (HTTP 200 when ready). The container healthcheck runs the checker shipped in the image.
 
 ## Business Use Case
 

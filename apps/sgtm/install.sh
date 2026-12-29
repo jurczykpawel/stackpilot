@@ -43,8 +43,19 @@ fi
 
 echo "✅ Container config: provided (${#CONTAINER_CONFIG} chars)"
 
+# One server per VPS: another configuration here may belong to another site
+source "${STACKPILOT_LIB:-/opt/stackpilot/lib}/stack-config.sh"
+OLD_CONFIG=$(stack_value "$STACK_DIR/.env" CONTAINER_CONFIG || stack_value "$STACK_DIR/docker-compose.yaml" CONTAINER_CONFIG || true)
+if [ -n "$OLD_CONFIG" ] && [ "$OLD_CONFIG" != "$CONTAINER_CONFIG" ] && [ "${SGTM_REPLACE_CONFIG:-}" != "yes" ]; then
+    printf '%b\n' "${MSG_SGTM_OTHER_CONFIG:-❌ This server already runs sGTM with another container configuration.\n   To replace it, run the same command again with SGTM_REPLACE_CONFIG=yes in front.}"
+    exit 1
+fi
+
 sudo mkdir -p "$STACK_DIR"
 cd "$STACK_DIR"
+
+sudo install -m 600 /dev/null .env
+printf 'CONTAINER_CONFIG=%s\n' "$CONTAINER_CONFIG" | sudo tee .env > /dev/null
 
 cat <<EOF | sudo tee docker-compose.yaml > /dev/null
 services:
@@ -53,10 +64,10 @@ services:
     restart: always
     ports:
       - "${BIND_ADDR}$PORT:8080"
-    environment:
-      - CONTAINER_CONFIG=$CONTAINER_CONFIG
+    env_file:
+      - .env
     healthcheck:
-      test: ["CMD", "node", "-e", "const http=require('http');http.request({host:'localhost',port:8080,path:'/healthz'},r=>{process.exit(r.statusCode===200?0:1)}).on('error',()=>{process.exit(1)}).end()"]
+      test: ["CMD", "/nodejs/bin/node", "/app/health_checker_bin.js"]
       interval: 30s
       timeout: 10s
       retries: 3

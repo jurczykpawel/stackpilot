@@ -1594,3 +1594,32 @@ MSG_SELLF_COOLIFY_WEBHOOK="[10/11] Creating Stripe webhook + replacing placehold
 MSG_CFO_ZONE_OPT_IN="  --zone-settings  Apply these settings to every hostname in the zone (off by default)"
 MSG_CFO_PREVIOUS="   %s previously had value %s"
 MSG_CFO_READ_FAILED="   Cannot read %s. Skipping this setting."
+
+# =============================================================================
+# TRACKSTACK SETUP (local/setup-trackstack.sh) AND sGTM
+# =============================================================================
+
+MSG_SGTM_OTHER_CONFIG="❌ This server already runs sGTM with another container configuration, maybe for another site.\\n   To replace it, run the same command again with SGTM_REPLACE_CONFIG=yes in front."
+MSG_TSK_USAGE="Usage: ./local/setup-trackstack.sh --instance=DIR [--ssh=ALIAS] [--domain-type=caddy|cloudflare] [--yes]"
+MSG_TSK_NEEDS="${RED}❌ Node.js 26 or newer (with npm) and git are required.${NC}"
+MSG_TSK_DOWNLOADING="Installing TrackStack %s in %s..."
+MSG_TSK_DOMAIN_TYPE="${RED}❌ The measurement server needs HTTPS: add --domain-type=caddy or --domain-type=cloudflare.${NC}"
+MSG_TSK_ADDRESS="${RED}❌ %s cannot be set up: the server address must be https://host, without a port or path.${NC}"
+MSG_TSK_SEVERAL="${RED}❌ One measurement server per VPS for now, and this instance has more (nothing was published):${NC}"
+MSG_TSK_BY_HAND="Do it by hand, one VPS for each server:"
+MSG_TSK_CONFIRM="Publish %s and set up its containers?"
+MSG_TSK_CONFIRM_SERVER="Publish %s, then set up the measurement server %s on %s?"
+MSG_TSK_NO_SERVER="This instance has no server container: no measurement server was set up."
+MSG_TSK_CHECK_LATER="${YELLOW}⚠️  Published and installed, but the last check found a problem (above). If only the server https://%s does not answer, its DNS record may be new: this computer can remember it as missing for up to 30 minutes. Check again:${NC}"
+MSG_TSK_CONFIRM_BANNER="The banner will run on %s and the Caddy blocks of %s will change. The consent log requires \"consentLog\": {} in instance.json."
+MSG_TSK_NO_BLOCK="${RED}❌ Nothing was published: Caddy on %s has no site block for: %s${NC}\\nAdd the site first (./local/add-static-hosting.sh DOMAIN ALIAS DIR or ./local/add-app-hosting.sh DOMAIN PORT ALIAS) and run this again, or set it up by hand: docs/client-setup.md of TrackStack, path C."
+MSG_TSK_OTHER_INSTANCE="${RED}❌ Nothing was published: %s already runs the banner of another TrackStack instance (%s).${NC}\\n   To replace it, run the same command again with CONSENT_REPLACE_INSTANCE=yes in front."
+MSG_TSK_VOLUME_KEPT="This volume holds the previous instance’s consent log and nothing was deleted from it."
+MSG_TSK_CUSTOM_ERRORS="${RED}❌ Nothing was published. The installer cannot safely change the Caddy block for %s. Check for custom handle_errors, imports or multiline text. Checking imports requires Python 3 on the server. Set up the route manually using path C in TrackStack docs/client-setup.md.${NC}"
+MSG_TSK_LOG_FAILED="${RED}❌ The site %s is not forwarding choices to the consent log. Check the /_c/* route in Caddy using path C in TrackStack docs/client-setup.md.${NC}"
+MSG_TSK_BAD_PORT="${RED}❌ Nothing was published. PORT in the consent stack .env on %s must be a number.${NC}"
+MSG_TSK_NO_DOCKER="${RED}❌ Nothing was published: %s has no Docker with Compose.${NC}"
+MSG_TSK_CHECK_FAILED="${RED}❌ Nothing was published: could not check %s.${NC}"
+MSG_TSK_NO_CF_TRUST="${YELLOW}⚠️  Caddy does not trust the Cloudflare addresses, so behind Cloudflare many visitors share one limit of saved choices; to fix it, run system/caddy-install.sh --tools-only on the server again.${NC}"
+MSG_TSK_INSTALL_FAILED="${RED}❌ Published, but the banner and the consent log were not installed on %s (above). Fix it and run the same command again.${NC}"
+MSG_TSK_CHECK_AGAIN="${YELLOW}⚠️  Published and installed, but the last check found a problem (above). Check again:${NC}"

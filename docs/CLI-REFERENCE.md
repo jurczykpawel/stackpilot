@@ -7,6 +7,7 @@ Complete command-line interface documentation for StackPilot.
 - [Overview](#overview)
 - [Configuration Priority](#configuration-priority)
 - [deploy.sh - Main Script](#deploysh---main-script)
+- [setup-trackstack.sh](#setup-trackstacksh)
 - [Global Options](#global-options)
 - [Database Configuration](#database-configuration)
 - [Domain Configuration](#domain-configuration)
@@ -81,6 +82,25 @@ Values are resolved in the following order (highest priority first):
 ```
 
 ---
+
+## setup-trackstack.sh
+
+```bash
+./local/setup-trackstack.sh --instance=DIR [--ssh=ALIAS] [--domain-type=caddy|cloudflare] [--yes]
+```
+
+Order: `trackstack check`, `plan`, confirmation (`--yes` skips it), `publish`, `server-config`, `deploy.sh sgtm` at the server address, `status`. The exit code is that of `status`. An instance without a server container needs no `--domain-type` and ends after `status`. More than one server container or address is refused before publishing.
+
+With `hosting.type: "server"` the command reads hosts from `brands/*.json`. Without hosts it skips the banner. To log choices, add `"consentLog": {}` to `instance.json`.
+
+Before `plan` it checks Docker Compose, the current instance and each host’s Caddy block. A block with custom `handle_errors` needs manual setup (path C in TrackStack’s `docs/client-setup.md`). After `publish` it builds the banner copies, installs `/opt/stacks/trackstack-consent` and routes `/_c/*` for the listed hosts only.
+
+| Variable | Meaning |
+|----------|---------|
+| `TRACKSTACK_DIR` | Existing TrackStack checkout with dependencies installed. Without it version `v1.1.0` is cloned to `~/.cache/stackpilot/` |
+| `GTM_SA_KEY`, `CLOUDFLARE_API_TOKEN`, `TRACKSTACK_SECRET_*` | Keys, read by TrackStack itself |
+| `SGTM_REPLACE_CONFIG=yes` | Replace the configuration of another sGTM already on the server |
+| `CONSENT_REPLACE_INSTANCE=yes` | Replace another instance’s banner and keep its log in a separate volume |
 
 ## Global Options
 
@@ -214,13 +234,13 @@ Requires all values upfront. Missing values result in an error.
 
 ### --dry-run Mode
 
-Shows what would be done without executing.
+Shows what would be done without executing. The variables passed to the installer are listed by name; only `DEPLOY_SSH_ALIAS`, `DOMAIN` and `PORT` are shown with their values.
 
 ```bash
 ./local/deploy.sh n8n --ssh=vps --dry-run
 # [dry-run] Simulating execution:
-#   scp apps/n8n/install.sh vps:/tmp/stackpilot-deploy-123.sh
-#   ssh -t vps "export DB_HOST=... ; bash '/tmp/stackpilot-deploy-123.sh'"
+#   scp apps/n8n/install.sh vps:/tmp/sp-deploy-123.sh
+#   ssh -t vps "export DEPLOY_SSH_ALIAS='vps' DOMAIN='n8n.example.com' DB_SOURCE DB_HOST DB_PORT DB_NAME DB_SCHEMA DB_USER DB_PASS DOMAIN_TYPE; bash '/tmp/sp-deploy-123.sh'"
 ```
 
 ---
@@ -401,6 +421,8 @@ DOMAIN=typebot.example.com
 ### Simple Applications (DOMAIN only)
 
 **uptime-kuma, ntfy, dockge, stirling-pdf, linkstack, cookie-hub, littlelink**
+
+`cookie-hub` is deprecated, use [`setup-trackstack.sh`](#setup-trackstacksh).
 
 ```bash
 DOMAIN=...  # Optional domain

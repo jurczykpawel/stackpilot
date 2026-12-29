@@ -1593,3 +1593,32 @@ MSG_SELLF_COOLIFY_WEBHOOK="[10/11] Tworzenie webhooka Stripe i podmiana tymczaso
 MSG_CFO_ZONE_OPT_IN="  --zone-settings  Zastosuj poniższe ustawienia do wszystkich hostów strefy (domyślnie wyłączone)"
 MSG_CFO_PREVIOUS="   Poprzednia wartość %s to %s"
 MSG_CFO_READ_FAILED="   Nie można odczytać %s. Pomijam ustawienie."
+
+# =============================================================================
+# TRACKSTACK SETUP (local/setup-trackstack.sh) AND sGTM
+# =============================================================================
+
+MSG_SGTM_OTHER_CONFIG="❌ Na tym serwerze działa już sGTM z inną konfiguracją kontenera, być może dla innej strony.\\n   Aby ją podmienić, uruchom to samo polecenie z SGTM_REPLACE_CONFIG=yes na początku."
+MSG_TSK_USAGE="Użycie: ./local/setup-trackstack.sh --instance=KATALOG [--ssh=ALIAS] [--domain-type=caddy|cloudflare] [--yes]"
+MSG_TSK_NEEDS="${RED}❌ Potrzebne są Node.js 26 lub nowszy (z npm) oraz git.${NC}"
+MSG_TSK_DOWNLOADING="Instaluję TrackStack %s w %s..."
+MSG_TSK_DOMAIN_TYPE="${RED}❌ Serwer pomiaru wymaga HTTPS: dodaj --domain-type=caddy albo --domain-type=cloudflare.${NC}"
+MSG_TSK_ADDRESS="${RED}❌ Nie da się ustawić %s: adres serwera musi mieć postać https://host, bez portu i ścieżki.${NC}"
+MSG_TSK_SEVERAL="${RED}❌ Na razie jeden serwer pomiaru na VPS, a ta instancja ma więcej (nic nie zostało opublikowane):${NC}"
+MSG_TSK_BY_HAND="Zrób to ręcznie, osobny VPS dla każdego serwera:"
+MSG_TSK_CONFIRM="Opublikować %s i ustawić jej kontenery?"
+MSG_TSK_CONFIRM_SERVER="Opublikować %s, a potem postawić serwer pomiaru %s na %s?"
+MSG_TSK_NO_SERVER="Ta instancja nie ma kontenera server: serwera pomiaru nie stawiałem."
+MSG_TSK_CHECK_LATER="${YELLOW}⚠️  Opublikowane i zainstalowane, ale ostatnie sprawdzenie znalazło problem (wyżej). Jeśli milczy tylko serwer https://%s, jego rekord DNS może być nowy: ten komputer potrafi do 30 minut pamiętać, że go nie ma. Sprawdź ponownie:${NC}"
+MSG_TSK_CONFIRM_BANNER="Okienko stanie na %s, a bloki Caddy stron %s się zmienią. Dziennik zgód wymaga \"consentLog\": {} w instance.json."
+MSG_TSK_NO_BLOCK="${RED}❌ Nic nie opublikowano: Caddy na %s nie ma bloku strony dla: %s${NC}\\nDodaj najpierw stronę (./local/add-static-hosting.sh DOMENA ALIAS KATALOG albo ./local/add-app-hosting.sh DOMENA PORT ALIAS) i uruchom to ponownie, albo ustaw ręcznie: docs/client-setup.md TrackStacka, ścieżka C."
+MSG_TSK_OTHER_INSTANCE="${RED}❌ Nic nie opublikowano: na %s działa już okienko innej instancji TrackStacka (%s).${NC}\\n   Aby je podmienić, uruchom to samo polecenie z CONSENT_REPLACE_INSTANCE=yes na początku."
+MSG_TSK_VOLUME_KEPT="Ten wolumen zawiera dziennik zgód poprzedniej instancji i nic z niego nie usunięto."
+MSG_TSK_CUSTOM_ERRORS="${RED}❌ Nic nie opublikowano. Instalator nie może bezpiecznie zmienić bloku Caddy dla %s. Sprawdź własne handle_errors, importy i teksty wielowierszowe. Do sprawdzenia importów potrzebny jest Python 3 na serwerze. Ustaw trasę ręcznie według ścieżki C w docs/client-setup.md TrackStacka.${NC}"
+MSG_TSK_LOG_FAILED="${RED}❌ Strona %s nie przekazuje wyborów do dziennika zgód. Sprawdź trasę /_c/* w Caddy według ścieżki C w docs/client-setup.md TrackStacka.${NC}"
+MSG_TSK_BAD_PORT="${RED}❌ Nic nie opublikowano. PORT w pliku .env okienka na %s musi być liczbą.${NC}"
+MSG_TSK_NO_DOCKER="${RED}❌ Nic nie opublikowano: na %s nie ma Dockera z Compose.${NC}"
+MSG_TSK_CHECK_FAILED="${RED}❌ Nic nie opublikowano: nie udało się sprawdzić %s.${NC}"
+MSG_TSK_NO_CF_TRUST="${YELLOW}⚠️  Caddy nie ufa adresom Cloudflare, więc za Cloudflare limit zapisów wyboru jest wspólny dla wielu odwiedzających; naprawia to ponowne uruchomienie system/caddy-install.sh --tools-only na serwerze.${NC}"
+MSG_TSK_INSTALL_FAILED="${RED}❌ Opublikowano, ale okienko i dziennik zgód nie stanęły na %s (powyżej). Popraw to i uruchom to samo polecenie.${NC}"
+MSG_TSK_CHECK_AGAIN="${YELLOW}⚠️  Opublikowano i zainstalowano, ale ostatnie sprawdzenie znalazło problem (powyżej). Sprawdź ponownie:${NC}"
