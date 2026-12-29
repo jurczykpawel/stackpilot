@@ -11,6 +11,7 @@ User-facing changes to StackPilot. Entries are dated; the project follows the `m
 ### Changed
 
 - **sGTM** keeps `CONTAINER_CONFIG` in `.env` (mode 600) instead of the Compose file, and refuses to replace a different configuration without `SGTM_REPLACE_CONFIG=yes`. Older installations move on the next deploy. The container healthcheck now works.
+- **Dry run lists variable names:** `local/deploy.sh --dry-run` shows which variables the installer gets without their values. `DEPLOY_SSH_ALIAS`, `DOMAIN` and `PORT` keep their values.
 
 ## 2026-12-26
 
