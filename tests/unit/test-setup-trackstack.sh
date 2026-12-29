@@ -88,7 +88,7 @@ global.fetch = async (url, options) => {
     if (bad === "first" && fs.readFileSync(CALLS, "utf8").split("status --").length === 2) return new Response("app");
     return new Response(bad === "body" ? "Forbidden page" : "Forbidden", {
         status: bad === "status" ? 200 : 403,
-        headers: bad === "cache" ? {} : {"Cache-Control": "no-store"}
+        headers: bad === "cache" ? {} : {"Cache-Control": bad === "joined" ? "public, max-age=3600, no-store" : "no-store"}
     });
 };
 MOCK
@@ -341,6 +341,13 @@ test_write_check_sends_nothing_to_the_log() {
         assert_eq 2 "$(grep -Fxc "probe POST https://$host/_c/log cross-site error 0" "$CALLS")" "$host empty cross-site POST, no redirects"
     done
     assert_not_contains "$output" "path C" "no warning after recovery"
+}
+
+test_site_with_its_own_cache_header_passes_the_write_check() {
+    local output code=0
+    output=$(logged_sites "shop.example.org blog.example.org" BAD_RESPONSE=joined) || code=$?
+    assert_eq 0 "$code" "Caddy adds the site's Cache-Control to the container's: $output"
+    assert_eq 1 "$(grep -c '^status ' "$CALLS")" "first attempt is enough"
 }
 
 test_host_without_logging_keeps_its_banner() {

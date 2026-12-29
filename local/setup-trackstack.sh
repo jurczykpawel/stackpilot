@@ -193,7 +193,8 @@ await Promise.all(hosts.map(async host => {
             method: "POST", headers: { "Sec-Fetch-Site": "cross-site" },
             redirect: "error", signal: AbortSignal.timeout(10000)
         });
-        if (reply.status === 403 && reply.headers.get("cache-control") === "no-store" &&
+        // no-store tells it from the 403 of cf-only; a Cache-Control of the site may stand next to it.
+        if (reply.status === 403 && reply.headers.get("cache-control")?.includes("no-store") &&
             await reply.text() === "Forbidden") return;
         // TrackStack omits the endpoint for hosts without a log in the published banner.
         if (reply.status === 404 && await reply.text() === "Not found" &&
