@@ -246,6 +246,27 @@ test_instance_without_hosts_installs_only_the_measurement_server() {
     assert_eq "check plan publish server-config deploy status " "$(steps)" "no banner steps"
 }
 
+test_module_only_hosts_get_the_banner() {
+    server_instance
+    echo '{}' > "$TEST_TMPDIR/trackstack/brands/shop.json"
+    echo '{"hosting":{"type":"server"},"moduleOnlyHosts":["shop.example.org"]}' > "$TEST_TMPDIR/trackstack/instance.json"
+    local code=0
+    run_setup >/dev/null || code=$?
+    assert_eq 0 "$code" "only module hosts"
+    assert_true test -s "$TEST_TMPDIR/stack/hosts/shop.example.org/_c/consent.js"
+    assert_contains "$(cat "$TEST_TMPDIR/caddy/conf.d/shop.example.org.caddy")" "host shop.example.org" "route installed"
+}
+
+test_module_only_host_without_a_block_stops_before_publish() {
+    server_instance
+    echo '{"hosting":{"type":"server"},"moduleOnlyHosts":["missing.example.org"]}' > "$TEST_TMPDIR/trackstack/instance.json"
+    local output code=0
+    output=$(run_setup) || code=$?
+    assert_eq 1 "$code" "missing module host alongside a configured brand"
+    assert_contains "$output" "missing.example.org" "names the missing host"
+    assert_not_contains "$(steps)" "publish" "before publication"
+}
+
 test_custom_errors_name_the_host_and_manual_path() {
     server_instance
     printf 'shop.example.org {\n handle_errors 502 {\n respond 204\n }\n}\n' > "$TEST_TMPDIR/caddy/conf.d/shop.example.org.caddy"
@@ -313,9 +334,20 @@ test_other_instance_is_refused_before_publish() {
     assert_contains "$output" "CONSENT_REPLACE_INSTANCE=yes" "says how to confirm"
     assert_not_contains "$(steps)" "publish" "nothing is published"
     code=0
-    run_setup CONSENT_REPLACE_INSTANCE=yes > /dev/null || code=$?
+    output=$(run_setup CONSENT_REPLACE_INSTANCE=yes) || code=$?
+    assert_contains "$output" "previous instance" "identifies the retained consent log"
+    assert_contains "$output" "nothing was deleted" "explains that all entries remain"
     assert_eq 0 "$code" "confirmed"
     assert_eq "shop.example.org" "$(ls "$TEST_TMPDIR/stack/hosts")" "copies of this instance only"
+}
+
+test_retained_log_message_in_polish() {
+    server_instance
+    mkdir -p "$TEST_TMPDIR/stack/hosts/other.example.org"
+    local output
+    output=$(run_setup TOOLBOX_LANG=pl CONSENT_REPLACE_INSTANCE=yes)
+    assert_contains "$output" "dziennik zgód poprzedniej instancji" "previous log identified"
+    assert_contains "$output" "nic z niego nie usunięto" "no entries removed"
 }
 
 test_reinstall_keeps_the_log_volume() {

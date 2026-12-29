@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Unit tests for the Caddy route of system/consent-server.sh, on real files in a temporary
-# directory. The two HTTP tests run Caddy in Docker and are skipped without it.
+# directory. The integration tests run Caddy in Docker and are skipped without it.
 
 set -e
 
@@ -262,6 +262,100 @@ test_other_host_of_the_block_is_untouched() {
     assert_eq "copy  200" "$(get /_c/consent.js shop.test)" "shop gets its copy"
     assert_eq "original 200" "$(get /_c/consent.js other.test)" "other host keeps the original response"
     assert_eq "original 200" "$(get /_c/log other.test -X POST)" "other host keeps its POST handler"
+}
+
+check_shop() {
+    env PATH="$TEST_TMPDIR/bin:$PATH" SP_CADDY_DIR="$CADDY" SP_CONSENT_DIR="$TEST_TMPDIR/stack" \
+        bash "$REPO_ROOT/system/consent-server.sh" check shop.test
+}
+
+real_caddy() {
+    echo 'import conf.d/*.caddy' > "$CADDY/Caddyfile"
+    cat > "$TEST_TMPDIR/bin/caddy" <<'SCRIPT'
+#!/bin/bash
+exec docker run --rm -v "$SP_CADDY_DIR:$SP_CADDY_DIR:ro" caddy:2-alpine caddy "$@"
+SCRIPT
+}
+
+test_imported_handle_errors_is_refused_before_publish() {
+    if ! docker info >/dev/null 2>&1; then skip_test "Docker is unavailable for the Caddy test."; return; fi
+    real_caddy
+    local name code output
+    printf 'handle_errors 502 {\n respond 204\n}\n' > "$CADDY/errors.inc"
+    printf '(errors) {\n handle_errors 5xx {\n respond 200\n }\n}\n(nested) {\n import errors\n}\nimport conf.d/*.caddy\n' > "$CADDY/Caddyfile"
+    for name in errors ../errors.inc nested missing; do
+        printf 'shop.test {\n import %s\n file_server\n}\n' "$name" > "$CADDY/conf.d/shop.caddy"
+        code=0
+        output=$(check_shop) || code=$?
+        assert_eq 7 "$code" "refuse import $name"
+        assert_eq shop.test "$output" "name the host for $name"
+    done
+
+    # A snippet declared later must not hide an earlier file import from the check.
+    cp "$CADDY/errors.inc" "$CADDY/conf.d/late"
+    printf 'shop.test {\n import late\n}\n(late) {\n respond 200\n}\n' > "$CADDY/conf.d/shop.caddy"
+    code=0
+    output=$(check_shop) || code=$?
+    assert_eq 7 "$code" "resolve names in the original order"
+    printf 'shop.test {\n "import" errors\n}\n' > "$CADDY/conf.d/shop.caddy"
+    code=0
+    output=$(check_shop) || code=$?
+    assert_eq 7 "$code" "quoted import directive"
+}
+
+test_harmless_import_is_accepted() {
+    if ! docker info >/dev/null 2>&1; then skip_test "Docker is unavailable for the Caddy test."; return; fi
+    real_caddy
+    printf '(safe) {\n import headers.inc\n}\n(cf-only) {\n @notcf not remote_ip 192.0.2.0/24\n respond @notcf "Forbidden" 403\n}\nimport conf.d/*.caddy\n' > "$CADDY/Caddyfile"
+    printf '# handle_errors\nheader X-Test "ok"\n' > "$CADDY/headers.inc"
+    printf 'shop.test {\n import cf-only\n import safe\n file_server\n}\nother.test {\n handle_errors {\n respond 204\n }\n}\n' > "$CADDY/conf.d/shop.caddy"
+    local code=0
+    check_shop >/dev/null || code=$?
+    assert_eq 0 "$code" "a harmless nested import and another site's errors"
+    route shop.test >/dev/null || code=$?
+    check_shop >/dev/null || code=$?
+    assert_eq 0 "$code" "a previous fallback is safe"
+    printf 'handle_errors 502 {\n respond 200\n}\n' > "$CADDY/headers.inc"
+    check_shop >/dev/null || code=$?
+    assert_eq 7 "$code" "an extra handler on reinstall is unsafe"
+}
+
+test_multiline_text_is_refused_before_publish() {
+    local quote code output
+    printf '#!/bin/bash\nexit 0\n' > "$TEST_TMPDIR/bin/docker"
+    chmod +x "$TEST_TMPDIR/bin/docker"
+    printf 'shop.test {\n respond "quoted # text" 200 # `\n}\n' > "$CADDY/conf.d/shop.caddy"
+    assert_true check_shop
+    for quote in '`' '"'; do
+        printf 'shop.test {\n respond %sfirst\n}\nlast%s 200\n}\n' "$quote" "$quote" > "$CADDY/conf.d/shop.caddy"
+        code=0
+        output=$(check_shop) || code=$?
+        assert_eq 7 "$code" "refuse multiline $quote"
+        assert_eq shop.test "$output" "name the host"
+    done
+}
+
+test_route_inside_page_text_is_rolled_back() {
+    if ! docker info >/dev/null 2>&1; then skip_test "Docker is unavailable for the Caddy test."; return; fi
+    real_caddy
+    local file="$CADDY/conf.d/shop.caddy" code=0
+    printf 'http://shop.test {\n respond `first\n}\nlast` 200\n}\n' > "$file"
+    cp "$file" "$TEST_TMPDIR/before"
+    printf '#!/bin/bash\ntouch "$SP_CADDY_DIR/reloaded"\n' > "$TEST_TMPDIR/bin/systemctl"
+    route shop.test >/dev/null || code=$?
+    assert_eq 6 "$code" "Caddy accepts the route as page text"
+    assert_true cmp "$file" "$TEST_TMPDIR/before"
+    assert_false test -e "$CADDY/reloaded"
+}
+
+test_site_with_its_own_consent_matcher_works() {
+    if ! docker info >/dev/null 2>&1; then skip_test "Docker is unavailable for the Caddy test."; return; fi
+    real_caddy
+    local code=0
+    printf 'http://shop.test {\n @consent path /privacy\n respond @consent "original"\n}\n' > "$CADDY/conf.d/shop.caddy"
+    route shop.test >/dev/null || code=$?
+    assert_eq 0 "$code" "Caddy accepts both matchers"
+    assert_contains "$(cat "$CADDY/conf.d/shop.caddy")" "@stackpilot_consent" "namespaced matcher"
 }
 
 run_tests "$0"

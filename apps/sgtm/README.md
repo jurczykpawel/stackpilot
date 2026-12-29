@@ -31,7 +31,7 @@ With `"hosting": { "type": "server" }` in `instance.json` the same command insta
 - The block of each host passes `/_c/*` to the container. While it is down, `consent.js` comes from a copy and a choice is sent again later. The previous file is kept as `<file>.before-consent`.
 - The banner of another instance is replaced only with `CONSENT_REPLACE_INSTANCE=yes` in front of the command. The installer prints the previous volume name and saves a new `COMPOSE_PROJECT_NAME` in `.env` for the replacement. Keep that file for future installs.
 
-If a site already has its own `handle_errors`, follow path C in TrackStack’s `docs/client-setup.md` to set up routing manually.
+For sites with imports, the installer uses Caddy and Python 3 on the VPS to check the expanded configuration. If it cannot verify an import, finds custom `handle_errors`, or encounters multiline quoted text, it stops before publishing. Follow path C in TrackStack’s `docs/client-setup.md` to set up routing manually.
 
 One person's choices, on the server in `/opt/stacks/trackstack-consent` (`<consentId>` is in their consent cookie):
 

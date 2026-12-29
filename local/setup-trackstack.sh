@@ -104,7 +104,8 @@ if [ "$HOSTING" = server ]; then
 const fs = require("fs"), dir = process.argv[1] + "/brands/";
 const hosts = fs.readdirSync(dir).filter(f => f.endsWith(".json"))
     .flatMap(f => JSON.parse(fs.readFileSync(dir + f, "utf8")).groups || [])
-    .flatMap(g => g.sites).flatMap(s => s.hosts);
+    .flatMap(g => g.sites).flatMap(s => s.hosts)
+    .concat(require(process.argv[1] + "/instance.json").moduleOnlyHosts ?? []);
 if (hosts.some(h => typeof h !== "string" || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h))) process.exit(1);
 console.log([...new Set(hosts)].join(" "));
 ' "$INSTANCE")
@@ -155,6 +156,7 @@ if [ -n "$HOSTS" ]; then
     RELEASE=$(mktemp -d)
     cp -R "$INSTANCE/dist/server/server.mjs" "$INSTANCE/dist/server/compose.yaml" "$INSTANCE/dist/hosts" \
         "$REPO_ROOT/system/consent-server.sh" "$RELEASE/"
+    msg "$MSG_TSK_VOLUME_KEPT" > "$RELEASE/volume-message"
     INSTALL_CODE=0
     COPYFILE_DISABLE=1 tar --no-xattrs -C "$RELEASE" -cf - . | server_exec \
         "export REPLACE=$REPLACE; "'d=$(mktemp -d) && tar -xf - -C "$d" && bash "$d/consent-server.sh" install "$d"; c=$?; rm -rf "$d"; exit $c' || INSTALL_CODE=$?
