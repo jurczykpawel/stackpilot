@@ -1593,3 +1593,19 @@ MSG_SELLF_COOLIFY_WEBHOOK="[10/11] Tworzenie webhooka Stripe i podmiana tymczaso
 MSG_CFO_ZONE_OPT_IN="  --zone-settings  Zastosuj poniższe ustawienia do wszystkich hostów strefy (domyślnie wyłączone)"
 MSG_CFO_PREVIOUS="   Poprzednia wartość %s to %s"
 MSG_CFO_READ_FAILED="   Nie można odczytać %s. Pomijam ustawienie."
+
+# =============================================================================
+# TRACKSTACK SETUP (local/setup-trackstack.sh) AND sGTM
+# =============================================================================
+
+MSG_SGTM_OTHER_CONFIG="❌ Na tym serwerze działa już sGTM z inną konfiguracją kontenera, być może dla innej strony.\\n   Aby ją podmienić, uruchom to samo polecenie z SGTM_REPLACE_CONFIG=yes na początku."
+MSG_TSK_USAGE="Użycie: ./local/setup-trackstack.sh --instance=KATALOG [--ssh=ALIAS] [--domain-type=caddy|cloudflare] [--yes]"
+MSG_TSK_NEEDS="${RED}❌ Potrzebne są Node.js 26 lub nowszy (z npm) oraz git.${NC}"
+MSG_TSK_DOWNLOADING="Instaluję TrackStack %s w %s..."
+MSG_TSK_DOMAIN_TYPE="${RED}❌ Serwer pomiaru wymaga HTTPS: dodaj --domain-type=caddy albo --domain-type=cloudflare.${NC}"
+MSG_TSK_ADDRESS="${RED}❌ Nie da się ustawić %s: adres serwera musi mieć postać https://host, bez portu i ścieżki.${NC}"
+MSG_TSK_SEVERAL="${RED}❌ Na razie jeden serwer pomiaru na VPS, a ta instancja ma więcej (nic nie zostało opublikowane):${NC}"
+MSG_TSK_BY_HAND="Zrób to ręcznie, osobny VPS dla każdego serwera:"
+MSG_TSK_CONFIRM="Opublikować %s i ustawić jej kontenery?"
+MSG_TSK_CONFIRM_SERVER="Opublikować %s, a potem postawić serwer pomiaru %s na %s?"
+MSG_TSK_NO_SERVER="Ta instancja nie ma kontenera server: serwera pomiaru nie stawiałem."

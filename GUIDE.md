@@ -110,7 +110,7 @@ Applications are located in `apps/<name>/install.sh`:
 | **sellf** | Digital product sales / launch page | PostgreSQL (Supabase) | 3333 |
 | **minio** | Object storage (S3-compatible) | - | 9000 |
 | **gotenberg** | Document conversion API (PDF) | - | 3000 |
-| **cookie-hub** | Consent management (GDPR) | - | 8091 |
+| **cookie-hub** | Deprecated, use TrackStack (`setup-trackstack.sh`) | - | 8091 |
 | **littlelink** | Link page (simpler alternative) | - | 8090 |
 | **social-media-generator** | Social media graphics from templates | PostgreSQL | 8000 |
 | **sgtm** | Server-Side Google Tag Manager | - | 8084 |
@@ -180,6 +180,14 @@ Applications are located in `apps/<name>/install.sh`:
 7. Shows summary
 
 ---
+
+### setup-trackstack.sh - Consent Banner and Measurement Server
+
+```bash
+./local/setup-trackstack.sh --instance=./trackstack --ssh=vps --domain-type=caddy
+```
+
+Publishes the TrackStack instance, installs `sgtm` at its `t.<domain>` address and ends with `trackstack status`, whose exit code is the result. See [apps/sgtm](apps/sgtm/README.md#with-trackstack).
 
 ### sync.sh - File Sync
 

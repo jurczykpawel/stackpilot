@@ -1594,3 +1594,19 @@ MSG_SELLF_COOLIFY_WEBHOOK="[10/11] Creating Stripe webhook + replacing placehold
 MSG_CFO_ZONE_OPT_IN="  --zone-settings  Apply these settings to every hostname in the zone (off by default)"
 MSG_CFO_PREVIOUS="   %s previously had value %s"
 MSG_CFO_READ_FAILED="   Cannot read %s. Skipping this setting."
+
+# =============================================================================
+# TRACKSTACK SETUP (local/setup-trackstack.sh) AND sGTM
+# =============================================================================
+
+MSG_SGTM_OTHER_CONFIG="❌ This server already runs sGTM with another container configuration, maybe for another site.\\n   To replace it, run the same command again with SGTM_REPLACE_CONFIG=yes in front."
+MSG_TSK_USAGE="Usage: ./local/setup-trackstack.sh --instance=DIR [--ssh=ALIAS] [--domain-type=caddy|cloudflare] [--yes]"
+MSG_TSK_NEEDS="${RED}❌ Node.js 26 or newer (with npm) and git are required.${NC}"
+MSG_TSK_DOWNLOADING="Installing TrackStack %s in %s..."
+MSG_TSK_DOMAIN_TYPE="${RED}❌ The measurement server needs HTTPS: add --domain-type=caddy or --domain-type=cloudflare.${NC}"
+MSG_TSK_ADDRESS="${RED}❌ %s cannot be set up: the server address must be https://host, without a port or path.${NC}"
+MSG_TSK_SEVERAL="${RED}❌ One measurement server per VPS for now, and this instance has more (nothing was published):${NC}"
+MSG_TSK_BY_HAND="Do it by hand, one VPS for each server:"
+MSG_TSK_CONFIRM="Publish %s and set up its containers?"
+MSG_TSK_CONFIRM_SERVER="Publish %s, then set up the measurement server %s on %s?"
+MSG_TSK_NO_SERVER="This instance has no server container: no measurement server was set up."

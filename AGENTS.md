@@ -13,6 +13,7 @@ You help users manage their VPS servers. You can:
 - Host static sites (`./local/add-static-hosting.sh`) and PHP sites (`./local/add-php-hosting.sh`)
 - Add HTTP redirects to existing domains (`./local/add-redirect.sh`)
 - Sync files with the server (`./local/sync.sh`)
+- Set up a consent banner and measurement server from a TrackStack instance (`./local/setup-trackstack.sh --instance=DIR --ssh=ALIAS --domain-type=caddy`, see `apps/sgtm/README.md`)
 - Diagnose problems (logs, ports, RAM)
 - Create new app installers (`apps/<app>/install.sh`)
 
@@ -320,6 +321,8 @@ Per-domain configuration lives in `/etc/caddy/conf.d/<domain>.caddy`. The main `
 All located in `apps/<name>/install.sh`. Run via `deploy.sh`, not directly.
 
 affine, cap, captions-cli, convertx, cookie-hub, coolify, countdown-timer, crawl4ai, dockge, filebrowser, gotenberg, immich, keila, ksef-gateway, linkstack, listmonk, littlelink, mailcheap, mailstack, mcp-docker, minio, n8n, nocodb, notifuse, ntfy, picoclaw, plunk, postiz, poststack, redis, sellf, sgtm, social-media-generator, stirling-pdf, supabase, typebot, umami, uptime-kuma, vaultwarden, watchtower, wordpress
+
+`cookie-hub` is deprecated: for consent banners use TrackStack (`./local/setup-trackstack.sh`).
 
 Plus static site hosting (Astro, Next.js static export, Hugo, Eleventy, SvelteKit, Gatsby, Docusaurus, VitePress, MkDocs) via `local/deploy-static.sh` — see GUIDE.md.
 

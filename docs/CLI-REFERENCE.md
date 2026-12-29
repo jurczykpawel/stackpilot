@@ -7,6 +7,7 @@ Complete command-line interface documentation for StackPilot.
 - [Overview](#overview)
 - [Configuration Priority](#configuration-priority)
 - [deploy.sh - Main Script](#deploysh---main-script)
+- [setup-trackstack.sh](#setup-trackstacksh)
 - [Global Options](#global-options)
 - [Database Configuration](#database-configuration)
 - [Domain Configuration](#domain-configuration)
@@ -81,6 +82,20 @@ Values are resolved in the following order (highest priority first):
 ```
 
 ---
+
+## setup-trackstack.sh
+
+```bash
+./local/setup-trackstack.sh --instance=DIR [--ssh=ALIAS] [--domain-type=caddy|cloudflare] [--yes]
+```
+
+Order: `trackstack check`, `plan`, confirmation (`--yes` skips it), `publish`, `server-config`, `deploy.sh sgtm` at the server address, `status`. The exit code is that of `status`. An instance without a server container needs no `--domain-type` and ends after `status`. More than one server container or address is refused before publishing.
+
+| Variable | Meaning |
+|----------|---------|
+| `TRACKSTACK_DIR` | Existing TrackStack checkout with dependencies installed. Without it version `v1.0.0` is cloned to `~/.cache/stackpilot/` |
+| `GTM_SA_KEY`, `CLOUDFLARE_API_TOKEN`, `TRACKSTACK_SECRET_*` | Keys, read by TrackStack itself |
+| `SGTM_REPLACE_CONFIG=yes` | Replace the configuration of another sGTM already on the server |
 
 ## Global Options
 
@@ -401,6 +416,8 @@ DOMAIN=typebot.example.com
 ### Simple Applications (DOMAIN only)
 
 **uptime-kuma, ntfy, dockge, stirling-pdf, linkstack, cookie-hub, littlelink**
+
+`cookie-hub` is deprecated, use [`setup-trackstack.sh`](#setup-trackstacksh).
 
 ```bash
 DOMAIN=...  # Optional domain

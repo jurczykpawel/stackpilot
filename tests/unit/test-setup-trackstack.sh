@@ -1,0 +1,175 @@
+#!/bin/bash
+
+# Unit tests for local/setup-trackstack.sh. npm, git and deploy.sh are stand-ins;
+# the script runs from a copy of the repository so the stand-in deploy.sh is the one it calls.
+
+set -e
+
+TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$TESTS_DIR/../.." && pwd)"
+source "$TESTS_DIR/test-runner.sh"
+
+REAL_NODE="$(command -v node)"
+CONFIG_VALUE="c2VjcmV0LWNvbnRhaW5lci1jb25maWc="
+
+setup() {
+    TEST_TMPDIR=$(mktemp -d)
+    local repo="$TEST_TMPDIR/repo"
+    mkdir -p "$repo/local" "$TEST_TMPDIR/bin" "$TEST_TMPDIR/ts" "$TEST_TMPDIR/trackstack/brands"
+    cp -R "$REPO_ROOT/lib" "$REPO_ROOT/locale" "$repo/"
+    cp "$REPO_ROOT/local/setup-trackstack.sh" "$repo/local/" 2>/dev/null || true
+    CALLS="$TEST_TMPDIR/calls"
+    : > "$CALLS"
+
+    cat > "$repo/local/deploy.sh" <<'MOCK'
+#!/bin/bash
+echo "deploy $*" >> "$CALLS"
+printf '%s' "$CONTAINER_CONFIG" > "$CALLS.config"
+exit "${DEPLOY_RC:-0}"
+MOCK
+    cat > "$TEST_TMPDIR/bin/npm" <<'MOCK'
+#!/bin/bash
+if [ "$1" = ci ]; then echo "ci $(basename "$PWD")" >> "$CALLS"; exit 0; fi
+while [ "$1" != -- ]; do shift; done
+shift
+echo "$*" >> "$CALLS"
+case "$1" in
+    plan) exit "${PLAN_RC:-2}" ;;
+    publish) [ "${PUBLISH_RC:-0}" != 1 ] || echo "trackstack: route is taken" >&2; exit "${PUBLISH_RC:-0}" ;;
+    status) exit "${STATUS_RC:-0}" ;;
+    server-config)
+        printf '[{"id":"GTM-BBB222","urls":["https://t.shop.example.org"],"config":"%s"}]\n' "$CONFIG_VALUE"
+        exit "${CONFIG_RC:-0}" ;;
+esac
+MOCK
+    cat > "$TEST_TMPDIR/bin/git" <<'MOCK'
+#!/bin/bash
+echo "git $*" >> "$CALLS"
+mkdir -p "${@: -1}/cookiestack-edge" "${@: -1}/.git"
+MOCK
+    cat > "$TEST_TMPDIR/bin/node" <<MOCK
+#!/bin/bash
+[ "\$1" = -p ] && { echo "\${NODE_MAJOR:-26}"; exit 0; }
+exec "$REAL_NODE" "\$@"
+MOCK
+    printf '#!/bin/bash\nexit 0\n' > "$TEST_TMPDIR/bin/sleep"
+    chmod +x "$TEST_TMPDIR/bin/"* "$repo/local/deploy.sh"
+    brand shop '{"domain":"shop.example.org","server":"new"}'
+}
+
+brand() {
+    printf '{"tracking":[%s]}\n' "$2" > "$TEST_TMPDIR/trackstack/brands/$1.json"
+}
+
+# run_setup [VAR=value ...] — runs the script from the instance's parent with a relative path
+run_setup() {
+    (cd "$TEST_TMPDIR" && env CALLS="$CALLS" CONFIG_VALUE="$CONFIG_VALUE" HOME="$TEST_TMPDIR/home" \
+        TOOLBOX_LANG=en PATH="$TEST_TMPDIR/bin:$PATH" TRACKSTACK_DIR="$TEST_TMPDIR/ts" "$@" \
+        bash repo/local/setup-trackstack.sh --instance=./trackstack --ssh=vps --domain-type=caddy ${YES---yes} 2>&1)
+}
+
+# First word of every recorded call, in order
+steps() { awk '{print $1}' "$CALLS" | tr '\n' ' '; }
+
+test_publishes_then_installs_the_server_at_its_address() {
+    local output code=0 dir
+    output=$(run_setup) || code=$?
+    assert_eq 0 "$code" "succeeds: $output"
+    assert_eq "check plan publish server-config deploy status " "$(steps)" "steps in order"
+    dir="$(cd "$TEST_TMPDIR/trackstack" && pwd)"
+    assert_contains "$(cat "$CALLS")" "publish --instance $dir" "instance path is absolute"
+    assert_contains "$(cat "$CALLS")" "deploy sgtm --ssh=vps --domain-type=caddy --domain=t.shop.example.org --yes" "server at its address"
+    assert_eq "$CONFIG_VALUE" "$(cat "$CALLS.config")" "configuration reaches deploy.sh"
+    code=0
+    run_setup STATUS_RC=1 > /dev/null || code=$?
+    assert_eq 1 "$code" "the result is the result of status"
+}
+
+test_failed_publish_installs_nothing() {
+    local output code=0
+    output=$(run_setup PUBLISH_RC=1) || code=$?
+    assert_eq 1 "$code" "fails"
+    assert_contains "$output" "route is taken" "shows the message of TrackStack"
+    assert_eq "check plan publish " "$(steps)" "nothing after publish"
+}
+
+test_silent_server_before_install_is_not_a_failure() {
+    local code=0
+    run_setup PUBLISH_RC=3 > /dev/null || code=$?
+    assert_eq 0 "$code" "exit 3 of publish goes on"
+    assert_eq "check plan publish server-config deploy status " "$(steps)" "server is installed"
+}
+
+test_no_server_container_skips_the_server() {
+    local output code=0
+    brand shop '{"domain":"shop.example.org"}'
+    output=$(run_setup) || code=$?
+    assert_eq 0 "$code" "succeeds: $output"
+    assert_eq "check plan publish status " "$(steps)" "no server steps"
+    assert_contains "$output" "no measurement server was set up" "says so"
+}
+
+test_several_servers_are_refused_before_publish() {
+    local output code=0
+    brand other '{"domain":"other.example.org","server":"GTM-CCC333"}'
+    output=$(run_setup) || code=$?
+    assert_eq 1 "$code" "refused"
+    assert_eq "check " "$(steps)" "nothing is planned or published"
+    assert_contains "$output" "GTM-CCC333  https://t.other.example.org" "lists the second server"
+    assert_contains "$output" "https://t.shop.example.org" "lists the first server"
+    assert_contains "$output" "server-config --instance" "gives the commands"
+    assert_contains "$output" "deploy.sh sgtm" "gives the deploy command"
+
+    : > "$CALLS"
+    brand other '{"domain":"other.example.org","server":"GTM-BBB222"}'
+    brand shop '{"domain":"shop.example.org","server":"GTM-BBB222"}'
+    code=0
+    run_setup > /dev/null || code=$?
+    assert_eq 1 "$code" "one container with two addresses is refused too"
+    assert_eq "check " "$(steps)" "before publish"
+}
+
+test_container_config_is_never_printed() {
+    local output
+    output=$(run_setup) || true
+    assert_contains "$(cat "$CALLS")" "deploy sgtm" "the value was in play"
+    assert_not_contains "$output" "$CONFIG_VALUE" "successful run"
+    output=$(run_setup DEPLOY_RC=1) || true
+    assert_not_contains "$output" "$CONFIG_VALUE" "failed install"
+    output=$(run_setup CONFIG_RC=1) || true
+    assert_not_contains "$output" "$CONFIG_VALUE" "failed server-config"
+}
+
+test_declined_confirmation_publishes_nothing() {
+    local code=0
+    printf 'n' | YES="" run_setup > /dev/null || code=$?
+    assert_eq 1 "$code" "cancelled"
+    assert_eq "check plan " "$(steps)" "nothing published"
+}
+
+test_dry_run_is_refused() {
+    local code=0
+    YES="--yes --dry-run" run_setup > /dev/null || code=$?
+    assert_eq 1 "$code" "refused"
+    assert_eq "" "$(steps)" "nothing runs"
+}
+
+test_clones_the_pinned_version_once() {
+    local code=0
+    run_setup TRACKSTACK_DIR= > /dev/null || code=$?
+    assert_eq 0 "$code" "succeeds"
+    assert_contains "$(cat "$CALLS")" "git clone --depth 1 --branch v1.0.0 https://github.com/jurczykpawel/trackstack.git" "pinned tag"
+    assert_eq 2 "$(grep -c '^ci ' "$CALLS")" "both npm ci"
+    run_setup TRACKSTACK_DIR= > /dev/null
+    assert_eq 1 "$(grep -c '^git ' "$CALLS")" "second run reuses the clone"
+}
+
+test_old_node_stops_early() {
+    local output code=0
+    output=$(run_setup NODE_MAJOR=22) || code=$?
+    assert_eq 1 "$code" "refused"
+    assert_contains "$output" "Node.js 26" "says what is needed"
+    assert_eq "" "$(steps)" "nothing runs"
+}
+
+run_tests "$0"

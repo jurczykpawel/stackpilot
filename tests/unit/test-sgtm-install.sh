@@ -58,11 +58,12 @@ EOF
     chmod +x "$MOCK_BIN/curl"
     printf 'source "%s/lib/health-check.sh"\n' "$REPO_ROOT" > "$TEST_TMPDIR/bash-env"
     export PATH="$MOCK_BIN:$ORIGINAL_PATH"
+    export STACKPILOT_LIB="$REPO_ROOT/lib"
 }
 
 teardown() {
     PATH="$ORIGINAL_PATH"
-    unset CONTAINER_CONFIG DOMAIN PORT STACK_DIR CURL_STATUS
+    unset CONTAINER_CONFIG DOMAIN PORT STACK_DIR CURL_STATUS STACKPILOT_LIB SGTM_REPLACE_CONFIG
     if [ -n "$TEST_TMPDIR" ] && [ -d "$TEST_TMPDIR" ]; then
         rm -rf "$TEST_TMPDIR"
     fi
@@ -135,20 +136,78 @@ test_compose_contains_sgtm_image() {
     assert_contains "$content" "gtm-cloud-image" "compose uses Google sGTM image"
 }
 
-test_compose_embeds_container_config() {
+test_compose_refers_to_env_file() {
     local fake_config="ZW52LCJodHRwczovL2V4YW1wbGUuY29tIl0="
     run_install "CONTAINER_CONFIG='$fake_config'" > /dev/null 2>&1 || true
     local content
     content=$(cat "$(compose_file)" 2>/dev/null || echo "")
-    assert_contains "$content" "$fake_config" "compose embeds CONTAINER_CONFIG value"
+    assert_contains "$content" "env_file" "compose reads the .env file"
+    assert_not_contains "$content" "$fake_config" "compose does not hold CONTAINER_CONFIG"
 }
 
-test_compose_healthcheck_uses_healthz() {
-    local fake_config="ZW52LCJodHRwczovL2V4YW1wbGUuY29tIl0="
-    run_install "CONTAINER_CONFIG='$fake_config'" > /dev/null 2>&1 || true
-    local content
-    content=$(cat "$(compose_file)" 2>/dev/null || echo "")
-    assert_contains "$content" "/healthz" "healthcheck uses /healthz endpoint"
+test_compose_healthcheck_runs_image_checker() {
+    run_install "CONTAINER_CONFIG='example-config'" > /dev/null 2>&1 || true
+    assert_contains "$(cat "$(compose_file)" 2>/dev/null)" \
+        'test: ["CMD", "/nodejs/bin/node", "/app/health_checker_bin.js"]' "healthcheck uses the checker shipped in the image"
+}
+
+# =============================================================================
+# Where the configuration lives
+# =============================================================================
+
+env_file() { echo "$TEST_TMPDIR/stacks/sgtm/.env"; }
+file_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+
+# The compose file written by earlier versions of this installer
+old_compose() {
+    mkdir -p "$TEST_TMPDIR/stacks/sgtm"
+    printf 'services:\n  sgtm:\n    environment:\n      - CONTAINER_CONFIG=%s\n' "$1" > "$(compose_file)"
+}
+
+test_config_lives_in_env_file_600() {
+    run_install "CONTAINER_CONFIG='Y29uZmlnLWE='" > /dev/null 2>&1
+    assert_eq "CONTAINER_CONFIG=Y29uZmlnLWE=" "$(cat "$(env_file)" 2>/dev/null)" ".env holds the value"
+    assert_eq "600" "$(file_mode "$(env_file)")" ".env is readable by its owner only"
+}
+
+test_other_config_is_refused() {
+    local output code=0
+    run_install "CONTAINER_CONFIG='Y29uZmlnLWE='" > /dev/null 2>&1
+    output=$(run_install "CONTAINER_CONFIG='Y29uZmlnLWI='") || code=$?
+    assert_eq 1 "$code" "another configuration is refused"
+    assert_contains "$output" "SGTM_REPLACE_CONFIG=yes" "says how to confirm"
+    assert_not_contains "$output" "Y29uZmlnLW" "prints neither value"
+    assert_eq "CONTAINER_CONFIG=Y29uZmlnLWE=" "$(cat "$(env_file)")" "the running configuration stays"
+    code=0
+    run_install "SGTM_REPLACE_CONFIG=yes CONTAINER_CONFIG='Y29uZmlnLWI='" > /dev/null 2>&1 || code=$?
+    assert_eq 0 "$code" "confirmed replacement succeeds"
+    assert_eq "CONTAINER_CONFIG=Y29uZmlnLWI=" "$(cat "$(env_file)")" "the new configuration is stored"
+}
+
+test_same_config_reinstalls() {
+    local code=0
+    run_install "CONTAINER_CONFIG='Y29uZmlnLWE='" > /dev/null 2>&1
+    run_install "CONTAINER_CONFIG='Y29uZmlnLWE='" > /dev/null 2>&1 || code=$?
+    assert_eq 0 "$code" "same configuration needs no confirmation"
+    assert_eq "CONTAINER_CONFIG=Y29uZmlnLWE=" "$(cat "$(env_file)" 2>/dev/null)" "value stays in .env"
+}
+
+test_old_compose_moves_to_env() {
+    local code=0
+    old_compose "Y29uZmlnLWE="
+    run_install "CONTAINER_CONFIG='Y29uZmlnLWI='" > /dev/null 2>&1 || code=$?
+    assert_eq 1 "$code" "another configuration in an old compose file is refused"
+    assert_contains "$(cat "$(compose_file)")" "Y29uZmlnLWE=" "the old compose file stays"
+    code=0
+    run_install "CONTAINER_CONFIG='Y29uZmlnLWE='" > /dev/null 2>&1 || code=$?
+    assert_eq 0 "$code" "same configuration moves without asking"
+    assert_eq "CONTAINER_CONFIG=Y29uZmlnLWE=" "$(cat "$(env_file)" 2>/dev/null)" "value moved to .env"
+    assert_not_contains "$(cat "$(compose_file)")" "Y29uZmlnLWE=" "compose no longer holds it"
+}
+
+test_deploy_passes_the_replace_confirmation() {
+    assert_contains "$(cat "$REPO_ROOT/local/deploy.sh")" "SGTM_REPLACE_CONFIG=" "deploy.sh forwards the confirmation"
+    assert_contains "$(cat "$REPO_ROOT/local/deploy.sh")" "MSG_SGTM_OTHER_CONFIG=" "deploy.sh forwards the translated refusal"
 }
 
 test_compose_memory_limit_256m() {

@@ -2,6 +2,16 @@
 
 User-facing changes to StackPilot. Entries are dated; the project follows the `main` branch.
 
+## 2026-12-29
+
+### Added
+
+- **`local/setup-trackstack.sh`:** one command publishes a TrackStack instance, installs its measurement server with HTTPS and checks that everything answers.
+
+### Changed
+
+- **sGTM** keeps `CONTAINER_CONFIG` in `.env` (mode 600) instead of the Compose file, and refuses to replace a different configuration without `SGTM_REPLACE_CONFIG=yes`. Older installations move on the next deploy. The container healthcheck now works.
+
 ## 2026-12-26
 
 ### Changed

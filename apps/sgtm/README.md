@@ -13,6 +13,24 @@ CONTAINER_CONFIG="ZW52LCJodHRwczovL..." \
   --domain=gtm.example.com
 ```
 
+## With TrackStack
+
+A [TrackStack](https://github.com/jurczykpawel/trackstack) instance needs no visit to the Tag Manager panel:
+
+```bash
+./local/setup-trackstack.sh --instance=./trackstack --ssh=vps --domain-type=caddy
+```
+
+It publishes the banner and containers, installs this app at `t.<domain>` with the server's configuration and checks that everything answers. One measurement server per VPS.
+
+## Configuration on the server
+
+`CONTAINER_CONFIG` is kept in `/opt/stacks/sgtm/.env` (mode 600). A re-install with the same value just runs. A different value is refused, because it may belong to another site; confirm with `SGTM_REPLACE_CONFIG=yes`:
+
+```bash
+SGTM_REPLACE_CONFIG=yes CONTAINER_CONFIG="..." ./local/deploy.sh sgtm --ssh=vps --domain-type=caddy --domain=gtm.example.com
+```
+
 ## Requirements
 
 - **RAM:** ~256MB (container limit: 256MB)
@@ -42,7 +60,7 @@ CONTAINER_CONFIG="ZW52LCJodHRwczovL..." \
 
 ## Health Check
 
-sGTM exposes a health endpoint at `/healthz` (returns HTTP 200 when ready).
+sGTM exposes health endpoints at `/healthy` and `/healthz` (HTTP 200 when ready). The container healthcheck runs the checker shipped in the image.
 
 ## Business Use Case
 

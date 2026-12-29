@@ -94,7 +94,7 @@ cd stackpilot
 | [Postiz](apps/postiz/) | Buffer / Hootsuite | Schedule posts to X, LinkedIn, Instagram, Facebook, TikTok. |
 | [PostStack](apps/poststack/) | Buffer / Hootsuite / ManyChat | Multi-channel social media management: publishing, scheduling, inbox auto-replies, and CRM (Facebook, Instagram, YouTube, Telegram, Gmail). |
 | [Cap](apps/cap/) | Loom | Screen recording and video sharing. |
-| [Cookie Hub](apps/cookie-hub/) | Cookiebot | Centralized GDPR consent server for all your sites. |
+| [Cookie Hub](apps/cookie-hub/) | Cookiebot | Deprecated: use [TrackStack](https://github.com/jurczykpawel/trackstack) (`./local/setup-trackstack.sh`). Centralized GDPR consent server for all your sites. |
 | [Social Media Generator](apps/social-media-generator/) | Canva (basic) | Generate brand-consistent social media graphics from HTML templates. |
 
 ### Web and Content
@@ -263,6 +263,16 @@ To update StackPilot later, re-run the bootstrap one-liner.
 ```
 
 ---
+
+### Consent banner and server-side measurement (TrackStack)
+
+One command publishes a [TrackStack](https://github.com/jurczykpawel/trackstack) instance (consent banner and Tag Manager containers), installs its measurement server with HTTPS and checks that everything answers:
+
+```bash
+./local/setup-trackstack.sh --instance=./trackstack --ssh=vps --domain-type=caddy
+```
+
+Needs Node.js 26+, git, a filled instance directory and the TrackStack keys in environment variables. Details: [apps/sgtm](apps/sgtm/README.md#with-trackstack).
 
 ## Deployment Modes
 
