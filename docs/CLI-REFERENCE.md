@@ -97,7 +97,7 @@ Before `plan` it checks Docker Compose, the current instance and each host’s C
 
 | Variable | Meaning |
 |----------|---------|
-| `TRACKSTACK_DIR` | Existing TrackStack checkout with dependencies installed. Without it version `v1.1.0` is cloned to `~/.cache/stackpilot/` |
+| `TRACKSTACK_DIR` | Existing TrackStack checkout with dependencies installed. Without it version `v1.1.1` is cloned to `~/.cache/stackpilot/` |
 | `GTM_SA_KEY`, `CLOUDFLARE_API_TOKEN`, `TRACKSTACK_SECRET_*` | Keys, read by TrackStack itself |
 | `SGTM_REPLACE_CONFIG=yes` | Replace the configuration of another sGTM already on the server |
 | `CONSENT_REPLACE_INSTANCE=yes` | Replace another instance’s banner and keep its log in a separate volume |
