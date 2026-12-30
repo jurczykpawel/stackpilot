@@ -21,7 +21,7 @@ A [TrackStack](https://github.com/jurczykpawel/trackstack) instance needs no vis
 ./local/setup-trackstack.sh --instance=./trackstack --ssh=vps --domain-type=caddy
 ```
 
-With `--domain-type=caddy` make the DNS record of `t.<domain>` first; with `cloudflare` the command makes it. It publishes the banner and containers, installs this app at `t.<domain>` with the server's configuration and checks that everything answers. One measurement server per VPS.
+With `--domain-type=caddy` make the DNS record of `t.<domain>` first (also right when the record already exists, with or without the Cloudflare proxy); with `cloudflare` the command makes it. It publishes the banner and containers, installs this app at `t.<domain>` with the server's configuration and checks that everything answers. One measurement server per VPS.
 
 ## Banner and consent log on your server
 
