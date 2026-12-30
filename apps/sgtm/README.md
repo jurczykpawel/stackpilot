@@ -21,14 +21,18 @@ A [TrackStack](https://github.com/jurczykpawel/trackstack) instance needs no vis
 ./local/setup-trackstack.sh --instance=./trackstack --ssh=vps --domain-type=caddy
 ```
 
-With `--domain-type=caddy` make the DNS record of `t.<domain>` first (also right when the record already exists, with or without the Cloudflare proxy); with `cloudflare` the command makes it. It publishes the banner and containers, installs this app at `t.<domain>` with the server's configuration and checks that everything answers. One measurement server per VPS.
+It publishes the banner and containers, installs this app at the address of the measurement server with its configuration and checks that everything answers. That address is `sgtm_url` in the brand file, by default `https://t.<domain>`. One measurement server per VPS.
+
+With `--domain-type=caddy` make its DNS record first (also right when the record already exists, with or without the Cloudflare proxy); with `cloudflare` the command makes it.
+
+The command downloads the TrackStack version it was tested with to `~/.cache/stackpilot/`; set `TRACKSTACK_DIR` to use your own checkout with its dependencies installed.
 
 ## Banner and consent log on your server
 
 With `"hosting": { "type": "server" }` in `instance.json` the same command installs the banner on your VPS. **To log choices, also add `"consentLog": {}` to `instance.json`.** Without that setting the banner works but choices are not recorded. Every host of the instance needs a Caddy site block there first (`add-static-hosting.sh`, `add-app-hosting.sh`).
 
 - The container runs in `/opt/stacks/trackstack-consent`; reinstalling the same instance reuses its Docker volume.
-- The block of each host passes `/_c/*` to the container. While it is down, `consent.js` comes from a copy and a choice is sent again later. The previous file is kept as `<file>.before-consent`.
+- The block of each host passes `/_c/*` to the container. While it is down, `consent.js` comes from a copy the installer keeps next to the container (the site itself needs none), and a choice is sent again later. The previous file is kept as `<file>.before-consent`.
 - The banner of another instance is replaced only with `CONSENT_REPLACE_INSTANCE=yes` in front of the command. The installer prints the previous volume name and saves a new `COMPOSE_PROJECT_NAME` in `.env` for the replacement. Keep that file for future installs.
 
 For sites with imports, the installer uses Caddy and Python 3 on the VPS to check the expanded configuration. If it cannot verify an import, finds custom `handle_errors`, or encounters multiline quoted text, it stops before publishing. Follow path C in TrackStack’s `docs/client-setup.md` to set up routing manually.

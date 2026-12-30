@@ -150,6 +150,7 @@ fi
 PUBLISH_CODE=0
 trackstack publish || PUBLISH_CODE=$?
 [ "$PUBLISH_CODE" -eq 0 ] || [ "$PUBLISH_CODE" -eq 3 ] || exit "$PUBLISH_CODE"
+[ -z "$HOSTS$SERVER_DOMAIN" ] || msg "$MSG_TSK_SERVER_PART" "$SSH_ALIAS"
 
 if [ -n "$HOSTS" ]; then
     build_hosts
