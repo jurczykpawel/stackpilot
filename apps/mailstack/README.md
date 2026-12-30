@@ -72,7 +72,9 @@ Keep the plan outside any repository. Secrets are references, never values: `env
 
 Replace every example account, path, hostname, license setting, age recipient and
 secret reference before installation. `backup.ageRecipient` must be the actual
-public `age1...` key, not the abbreviated example. Set `sesConfigurationSet` when
+public `age1...` key, not the abbreviated example. Create it with
+`age-keygen -pq=false -o backup-age.key` (age 1.3 and newer): the installer does
+not accept post-quantum `age1pq1...` keys. Set `sesConfigurationSet` when
 using SES event tracking and include `events.ses` allowlists in your external core
 configuration. SMTP is available only in profile (c).
 
