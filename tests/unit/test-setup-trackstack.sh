@@ -131,6 +131,18 @@ test_publishes_then_installs_the_server_at_its_address() {
     assert_eq 1 "$code" "the result is the result of status"
 }
 
+# The list of publish also names the server, which the next steps set up
+test_says_what_of_the_list_it_does_itself() {
+    local output
+    output=$(run_setup)
+    assert_contains "$output" "does the server part of the list" "after publish"
+    output=$(run_setup PUBLISH_RC=1) || true
+    assert_not_contains "$output" "does the server part of the list" "not after a failure"
+    brand shop '{"domain":"shop.example.org"}'
+    output=$(run_setup)
+    assert_not_contains "$output" "does the server part of the list" "nothing to do on a server"
+}
+
 test_failed_publish_installs_nothing() {
     local output code=0
     output=$(run_setup PUBLISH_RC=1) || code=$?
