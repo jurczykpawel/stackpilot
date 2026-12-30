@@ -29,15 +29,15 @@ The command downloads the TrackStack version it was tested with to `~/.cache/sta
 
 ## Banner and consent log on your server
 
-With `"hosting": { "type": "server" }` in `instance.json` the same command installs the banner on your VPS. **To log choices, also add `"consentLog": {}` to `instance.json`.** Without that setting the banner works but choices are not recorded. Every host of the instance needs a Caddy site block there first (`add-static-hosting.sh`, `add-app-hosting.sh`).
+With `"hosting": { "type": "server" }` in `instance.json` the same command installs the banner on your VPS. **To log consents and withdrawals, also add `"consentLog": {}` to `instance.json`.** Without that setting the banner works but nothing is recorded. Every host of the instance needs a Caddy site block there first (`add-static-hosting.sh`, `add-app-hosting.sh`).
 
 - The container runs in `/opt/stacks/trackstack-consent`; reinstalling the same instance reuses its Docker volume.
-- The block of each host passes `/_c/*` to the container. While it is down, `consent.js` comes from a copy the installer keeps next to the container (the site itself needs none), and a choice is sent again later. The previous file is kept as `<file>.before-consent`.
+- The block of each host passes `/_c/*` to the container. While it is down, `consent.js` comes from a copy the installer keeps next to the container (the site itself needs none). The choice itself works then; its log entry waits only in the open page, so it can be lost. The previous file is kept as `<file>.before-consent`.
 - The banner of another instance is replaced only with `CONSENT_REPLACE_INSTANCE=yes` in front of the command. The installer prints the previous volume name and saves a new `COMPOSE_PROJECT_NAME` in `.env` for the replacement. Keep that file for future installs.
 
 For sites with imports, the installer uses Caddy and Python 3 on the VPS to check the expanded configuration. If it cannot verify an import, finds custom `handle_errors`, or encounters multiline quoted text, it stops before publishing. Follow path C in TrackStack’s `docs/client-setup.md` to set up routing manually.
 
-One person's choices, on the server in `/opt/stacks/trackstack-consent` (`<consentId>` is in their consent cookie):
+One person's log entries, on the server in `/opt/stacks/trackstack-consent` (`<consentId>` is the choice number in their cookie settings, also in their consent cookie; a first refusal has no entry):
 
 ```bash
 docker compose exec consent node server.mjs decisions '<consentId>'
