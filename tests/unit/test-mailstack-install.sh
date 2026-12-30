@@ -178,4 +178,34 @@ test_records_two_available_subnets_and_keeps_them_on_update() {
     assert_eq "1" "$(grep -c '^INTERNAL_SUBNET=' "$STACK_DIR/.env")" "one subnet setting"
 }
 
+test_changed_configuration_or_licence_recreates_api_and_panel() {
+    # Containers exist once `up` has run.
+    sed -i.bak 's|^case "\$\*" in$|case "$*" in\n  *" ps -q "*) ! grep -q " up -d" "$CALL_LOG" \|\| echo running; exit 0 ;;|' "$TEST_TMPDIR/bin/docker"
+    mkdir -p "$STACK_DIR/config"
+    printf 'one' > "$STACK_DIR/config/api.json"; printf 'key-1' > "$STACK_DIR/secrets/panel/license.json"
+    local list="api panel cloudflared backup"
+    install_with "$list" >/dev/null
+    assert_not_contains "$(cat "$CALL_LOG")" "force-recreate" "a first install starts each container once"
+    install_with "$list" >/dev/null
+    assert_not_contains "$(cat "$CALL_LOG")" "force-recreate" "nothing changed, nothing restarts"
+    printf 'two' > "$STACK_DIR/config/api.json"
+    install_with "$list" >/dev/null
+    assert_contains "$(cat "$CALL_LOG")" "up -d --wait --wait-timeout 180 --no-deps --force-recreate api panel" "new clients reach the containers"
+    printf 'key-2' > "$STACK_DIR/secrets/panel/license.json"
+    install_with "$list" >/dev/null
+    install_with "$list" >/dev/null
+    assert_eq "2" "$(grep -c 'force-recreate' "$CALL_LOG")" "one restart per change"
+}
+
+test_changed_licence_recreates_only_the_panel_in_profile_b() {
+    sed -i.bak 's|^case "\$\*" in$|case "$*" in\n  *" ps -q "*) echo running; exit 0 ;;|' "$TEST_TMPDIR/bin/docker"
+    printf 'key-1' > "$STACK_DIR/secrets/panel/license.json"
+    install_with "panel cloudflared egress backup" >/dev/null
+    : > "$CALL_LOG"
+    printf 'key-2' > "$STACK_DIR/secrets/panel/license.json"
+    install_with "panel cloudflared egress backup" >/dev/null
+    assert_contains "$(cat "$CALL_LOG")" "--no-deps --force-recreate panel" "panel only"
+    assert_not_contains "$(cat "$CALL_LOG")" "force-recreate panel api" "no API container on this server"
+}
+
 run_tests "$0"

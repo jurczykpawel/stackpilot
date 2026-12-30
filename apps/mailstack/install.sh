@@ -97,6 +97,17 @@ EOF
     sudo systemctl restart "$UNIT_NAME" || { echo "Egress firewall failed; nothing was started. Check: journalctl -u $UNIT_NAME"; exit 1; }
 fi
 
+up() { compose up -d --wait --wait-timeout 180 "$@" || {
+    echo "Services not ready. Logs: cd $STACK_DIR && sudo docker compose -p $PROJECT logs --tail 50"
+    exit 1
+}; }
+# Compose does not notice new contents of mounted files (clients, licence), so running api and panel are recreated.
+MOUNTED=$(for s in api panel; do ! has "$s" || printf '%s ' "$s"; done)
+CONFIG_SHA=$(sudo sh -c "cat '$STACK_DIR/config/api.json' '$STACK_DIR/secrets/panel/license.json' 2>/dev/null || true" | openssl dgst -sha256 | awk '{print $NF}')
+RECREATE=''
+# shellcheck disable=SC2086
+if [ -n "$MOUNTED" ] && [ "$CONFIG_SHA" != "$(sudo cat "$STACK_DIR/.applied-config" 2>/dev/null || true)" ] && [ -n "$(compose ps -q $MOUNTED)" ]; then RECREATE=1; fi
+
 BUILD=$(for s in $SERVICES; do [ "$s" = cloudflared ] || printf '%s ' "$s"; done)
 # Unchanged sources keep the running images: a rebuild would produce new image ids and recreate every container.
 CONTEXT_SHA=$(sudo cat "$STACK_DIR/context.sha256" 2>/dev/null || true)
@@ -106,8 +117,8 @@ if [ -z "$CONTEXT_SHA" ] || [ "$CONTEXT_SHA" != "$(sudo cat "$STACK_DIR/.built-c
     echo "$CONTEXT_SHA" | sudo tee "$STACK_DIR/.built-context" >/dev/null
 fi
 # shellcheck disable=SC2086
-compose up -d --wait --wait-timeout 180 $SERVICES || {
-    echo "Services not ready. Logs: cd $STACK_DIR && sudo docker compose -p $PROJECT logs --tail 50"
-    exit 1
-}
+up $SERVICES
+# shellcheck disable=SC2086
+[ -z "$RECREATE" ] || up --no-deps --force-recreate $MOUNTED
+echo "$CONFIG_SHA" | sudo tee "$STACK_DIR/.applied-config" >/dev/null
 echo "Mailstack services running: $SERVICES"

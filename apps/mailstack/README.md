@@ -114,6 +114,8 @@ change external resources.
 
 ## Commands
 
+A rerun applies changed `clients` and licence key without a new release: `api` and `panel` on the server are recreated when their configuration or licence file changed (and once on the first rerun after upgrading the installer).
+
 ```bash
 ./local/deploy.sh mailstack --plan="$HOME/mailstack/plan.json"            # install, or apply changes
 ./local/deploy.sh mailstack --plan="$HOME/mailstack/plan.json" --update   # same, refusing when nothing is installed

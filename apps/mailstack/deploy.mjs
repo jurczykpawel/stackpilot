@@ -11,7 +11,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cloudflare } from './cloudflare.mjs';
-import { apiConfig, apiEnv, ingress, panelWorkerEnv, publicLookup, readPlan, releaseEnv, resolveSecret, serverFiles, services } from './lib.mjs';
+import { apiConfig, apiEnv, b2KeyNames, ingress, panelWorkerEnv, publicLookup, readPlan, releaseEnv, resolveSecret, serverFiles, services } from './lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const random = () => randomBytes(32).toString('base64url');
@@ -49,7 +49,7 @@ export async function main(argv, deps = {}) {
   if (flag('uninstall') && !flag('yes')) throw new Error(`Uninstall removes ${i} with all its data; rerun with --yes`);
   if (flag('update') && !read('generated.json')) throw new Error(`No installation state in ${state}; install first`);
 
-  const io = { env, readFile: path => readFileSync(path, 'utf8'), run: (cmd, args) => run(cmd, args, { capture: true }) };
+  const io = { env, home, readFile: path => readFileSync(path, 'utf8'), run: (cmd, args) => run(cmd, args, { capture: true }) };
   const secret = ref => resolveSecret(ref, io);
   const group = async refs => Object.fromEntries(await Promise.all(Object.entries(refs ?? {}).map(async ([k, ref]) => [k, await secret(ref)])));
   const cfToken = await secret(plan.secrets.cloudflare);
@@ -116,9 +116,15 @@ export async function main(argv, deps = {}) {
   const ids = read('ids.json') ?? {};
   // The register id is saved before B2 is written, so a retry after a lost response reuses it.
   if (!ids.register) {
-    run('node', ['scripts/backup/init-register.mjs'], { cwd: plan.core, env: { B2_ENDPOINT: plan.backup.endpoint, B2_BUCKET: plan.backup.bucket,
-      B2_KEY_ID: user.api.B2_KEY_ID, B2_APP_KEY: user.api.B2_APP_KEY, BACKUP_AGE_RECIPIENT: plan.backup.ageRecipient,
-      TOMBSTONE_REGISTRY_ID: generated.TOMBSTONE_REGISTRY_ID, ...plan.backup.tombstonePrefix ? { TOMBSTONE_PREFIX: plan.backup.tombstonePrefix } : {} } });
+    try {
+      run('node', ['scripts/backup/init-register.mjs'], { cwd: plan.core, env: { B2_ENDPOINT: plan.backup.endpoint, B2_BUCKET: plan.backup.bucket,
+        B2_KEY_ID: user.api.B2_KEY_ID, B2_APP_KEY: user.api.B2_APP_KEY, BACKUP_AGE_RECIPIENT: plan.backup.ageRecipient,
+        TOMBSTONE_REGISTRY_ID: generated.TOMBSTONE_REGISTRY_ID, ...b2KeyNames(plan.secrets.api), ...plan.backup.tombstonePrefix ? { TOMBSTONE_PREFIX: plan.backup.tombstonePrefix } : {} } });
+    } catch (error) {
+      // A non-zero exit means the script has already said what is wrong.
+      if (!error.status) throw error;
+      throw new Error('Nothing was deployed: fix what the line above says and run the installer again.');
+    }
     save('ids.json', { ...ids, register: true });
     ids.register = true;
   }

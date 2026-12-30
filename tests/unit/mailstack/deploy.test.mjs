@@ -275,3 +275,40 @@ test('external egress install, rerun and uninstall never manage the shared endpo
   assert.deepEqual(specs[0], { workers: ['mailstack-test'], d1: ['mailstack-test'], hosts: ['panel.example.com'] });
   assert.deepEqual(specs[1], { apps: ['panel.example.com', 'internal.example.com'], tokens: ['mailstack-test-panel'], tunnel: 'mailstack-test' });
 });
+
+test('a missing secret file is one sentence naming it, with the home directory shortened', async () => {
+  const w = world('c');
+  const plan = JSON.parse(readFileSync(w.plan, 'utf8'));
+  plan.secrets.api.B2_KEY_ID = `file:${w.deps.home}/mailstack/secrets/b2-register-id`;
+  writeFileSync(w.plan, JSON.stringify(plan));
+  await assert.rejects(main(['--plan=' + w.plan], w.deps), { message: 'Missing secret file: ~/mailstack/secrets/b2-register-id.' });
+  assert.equal(w.log.length, 0, 'nothing ran');
+});
+
+test('the register step and the backup service learn which files hold the B2 keys', async () => {
+  const w = world('c');
+  const plan = JSON.parse(readFileSync(w.plan, 'utf8')), secrets = join(w.dir, 'secrets');
+  mkdirSync(secrets);
+  for (const [group, prefix] of [['api', 'b2-register'], ['backup', 'b2-backup']]) for (const [key, suffix] of [['B2_KEY_ID', 'id'], ['B2_APP_KEY', 'key']]) {
+    writeFileSync(join(secrets, `${prefix}-${suffix}`), 'demo');
+    plan.secrets[group][key] = `file:${secrets}/${prefix}-${suffix}`;
+  }
+  writeFileSync(w.plan, JSON.stringify(plan));
+  const run = w.deps.run;
+  let backupEnv;
+  w.deps.run = (cmd, args, opts) => { if (cmd === 'tar') backupEnv = readFileSync(join(args[1], 'backup.env'), 'utf8'); return run(cmd, args, opts); };
+  await main(['--plan=' + w.plan], w.deps);
+  const { env } = w.log.find(e => e.line.includes('init-register.mjs'));
+  assert.deepEqual([env.B2_KEY_ID_NAME, env.B2_KEY_NAME], ['b2-register-id', 'b2-register-key']);
+  assert.match(backupEnv, /^B2_KEY_ID_NAME=b2-backup-id\nB2_KEY_NAME=b2-backup-key$/m);
+});
+
+test('a failed register step ends with what to do, not with the command line', async () => {
+  const w = world('c'), run = w.deps.run;
+  w.deps.run = (cmd, args, opts) => {
+    if (args.includes('scripts/backup/init-register.mjs')) throw Object.assign(new Error('Command failed: node scripts/backup/init-register.mjs'), { status: 1 });
+    return run(cmd, args, opts);
+  };
+  await assert.rejects(main(['--plan=' + w.plan], w.deps), { message: 'Nothing was deployed: fix what the line above says and run the installer again.' });
+  assert.equal(index(w.log, 'tunnel'), -1);
+});

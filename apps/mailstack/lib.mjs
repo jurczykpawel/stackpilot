@@ -43,14 +43,27 @@ export function readPlan(input) {
   return { ...p, stackDir: p.stackDir ?? `/opt/stacks/${p.instance}`, workerPanel: `${p.instance}-panel` };
 }
 
-export async function resolveSecret(ref, { env = process.env, readFile, run, repo = REPO }) {
+export async function resolveSecret(ref, { env = process.env, readFile, run, repo = REPO, home }) {
   const [, kind, name] = /^(env|file|bw|keystore):(.+)$/.exec(ref ?? '') ?? [];
   if (!kind) throw new Error('Secret references must start with env:, file:, bw: or keystore:');
-  const value = kind === 'env' ? env[name] : kind === 'file' ? await readFile(name)
+  const readSecretFile = () => Promise.resolve(name).then(readFile).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    throw new Error(`Missing secret file: ${home && name.startsWith(`${home}/`) ? `~${name.slice(home.length)}` : name}.`);
+  });
+  const value = kind === 'env' ? env[name] : kind === 'file' ? await readSecretFile()
     : kind === 'bw' ? await run('bw', ['get', 'password', name]) : await run(`${repo}local/keys.sh`, ['get', name]);
   const trimmed = (value ?? '').trim();
   if (!trimmed) throw new Error(`Secret ${kind}:${name} is empty`);
   return trimmed;
+}
+
+/** The names of the two B2 secret files, so a refusal can say which file to fix. */
+export function b2KeyNames({ B2_KEY_ID, B2_APP_KEY }) {
+  const names = { B2_KEY_ID_NAME: B2_KEY_ID, B2_KEY_NAME: B2_APP_KEY };
+  return Object.fromEntries(Object.entries(names).flatMap(([key, ref]) => {
+    const file = /^file:(?:.*\/)?([\w.-]+)$/.exec(ref)?.[1];
+    return file ? [[key, file]] : [];
+  }));
 }
 
 export const services = (profile, external = false) => ({ a: ['cloudflared', 'egress', 'backup'], b: ['panel', 'cloudflared', 'egress', 'backup'], c: ['api', 'panel', 'cloudflared', 'backup'] })[profile].filter(s => !external || s !== 'egress');
@@ -126,7 +139,8 @@ export function serverFiles(p, { owner, generated, user, ids }) {
     worker ? { PANEL_API_ACCESS_ID_FILE: '/run/panel/access-id', PANEL_API_ACCESS_SECRET_FILE: '/run/panel/access-secret' } : {});
   if (worker && !p.externalEgress) compose.EGRESS_DENY_ZONES = ids.egressZone;
   const backup = { BACKUP_SOURCE: worker ? 'd1' : 'sqlite', B2_ENDPOINT: p.backup.endpoint, B2_BUCKET: p.backup.bucket,
-    B2_KEY_ID: user.backup.B2_KEY_ID, B2_APP_KEY: user.backup.B2_APP_KEY, BACKUP_AGE_RECIPIENT: p.backup.ageRecipient };
+    B2_KEY_ID: user.backup.B2_KEY_ID, B2_APP_KEY: user.backup.B2_APP_KEY, BACKUP_AGE_RECIPIENT: p.backup.ageRecipient,
+    ...b2KeyNames(p.secrets.backup) };
   if (worker) Object.assign(backup, { BACKUP_D1_ID: p.profile === 'a' ? `${ids.d1},${ids.panelD1}` : ids.d1,
     CLOUDFLARE_ACCOUNT_ID: p.accountId, CLOUDFLARE_API_TOKEN: user.backup.CLOUDFLARE_API_TOKEN });
   const files = { '.env': secret(envFile(compose)), 'backup.env': secret(envFile(backup)), 'secrets/tunnel/token': secret(ids.tunnelToken) };
