@@ -37,6 +37,12 @@ With `"hosting": { "type": "server" }` in `instance.json` the same command insta
 
 For sites with imports, the installer uses Caddy and Python 3 on the VPS to check the expanded configuration. If it cannot verify an import, finds custom `handle_errors`, or encounters multiline quoted text, it stops before publishing. Follow path C in TrackStack’s `docs/client-setup.md` to set up routing manually.
 
+Rare cases:
+
+- **A site that replaces `Cache-Control`** (`header >Cache-Control …`): the last check cannot recognise the answer of the log and reports that the site is not forwarding choices, although it may be. Make a choice on the site and look it up with the `decisions` command below.
+- **A line with a lone `}` inside multiline text of another site in the same file** can end the search for site blocks early, so a host after it is reported as having no block. Put that host in its own file in `/etc/caddy/conf.d/`.
+- **A move from Cloudflare hosting:** while the old Worker still has a route for `/_c/*`, it can answer instead of your server and write choices to its own database. Remove its routes in the Cloudflare dashboard (**Workers Routes** of the zone) when the container runs, then run the command again.
+
 One person's log entries, on the server in `/opt/stacks/trackstack-consent` (`<consentId>` is the choice number in their cookie settings, also in their consent cookie; a first refusal has no entry):
 
 ```bash

@@ -264,7 +264,8 @@ install_release() (
 
     # On error stop the candidate before restoring the old project on the same port.
     trap 'if ! $SUDO test -d "$next"; then
-              compose down || true
+              # A replacement has a project of its own, so only its new volume goes with it.
+              if $REPLACING; then compose down --volumes || true; else compose down || true; fi
               $SUDO mv "$STACK_DIR" "$next"
           fi
           if $SUDO test -d "$work/old"; then $SUDO mv "$work/old" "$STACK_DIR"; fi

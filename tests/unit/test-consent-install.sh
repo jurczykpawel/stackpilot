@@ -105,7 +105,8 @@ test_failed_route_brings_the_previous_instance_back() {
     assert_true diff -r "$TEST_TMPDIR/before" "$STACK"
     assert_true cmp "$CADDY/Caddyfile" "$TEST_TMPDIR/site"
     assert_contains "$(tail -1 "$CALLS")" "trackstack-consent old compose up" "old container started last"
-    assert_contains "$(cat "$CALLS")" "new compose down" "new container releases the port"
+    assert_contains "$(cat "$CALLS")" "new compose down --volumes" "new container releases the port and its empty volume"
+    assert_eq 1 "$(grep -c -- --volumes "$CALLS")" "the previous log volume stays"
 }
 
 test_failed_container_restores_the_same_project() {
@@ -118,6 +119,7 @@ test_failed_container_restores_the_same_project() {
     assert_true diff -r "$TEST_TMPDIR/before" "$STACK"
     assert_true cmp "$CADDY/Caddyfile" "$TEST_TMPDIR/site"
     assert_contains "$(tail -1 "$CALLS")" "previous old compose up" "old container recreated"
+    assert_false grep -q -- --volumes "$CALLS"
 }
 
 test_bad_port_stops_before_install() {
